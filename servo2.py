@@ -5,6 +5,7 @@ from signal import pause
 from time import sleep
 import os
 from datetime import datetime
+import RPi.GPIO as GPIO
 
 GPIO.setmode(GPIO.BOARD)
 GPIO.setup(18, GPIO.OUT)
@@ -21,10 +22,10 @@ home_dir = os.environ['HOME']
 
 def SetAngle(angle):
 	duty = angle / 18 + 2
-	GPIO.output(03, True)
+	GPIO.output(18, True)
 	pwm.ChangeDutyCycle(duty)
 	sleep(1)
-	GPIO.output(03, False)
+	GPIO.output(18, False)
 	pwm.ChangeDutyCycle(0)
 
 SetAngle(90)
