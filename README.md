@@ -85,7 +85,15 @@ runs/detect/<name>/         <- train.py: weights, curves, confusion matrix
    on a GPU machine or Colab (clone the repo, copy the `data/<class>/` folders, run steps 2 and
    5, then train). Training never uploads to platform.ultralytics.com unless you pass `--upload`.
 
-7. **Predict.**
+7. **Evaluate** on the held-out val split (mAP, per-class precision/recall, confusion matrix).
+   ```powershell
+   python evaluate.py --weights runs/detect/yolov8s_3cls/weights/best.pt
+   python evaluate.py --weights ... --conf 0.25        # deployment-like threshold instead of the mAP convention
+   ```
+   Plots land in `runs/eval/<name>/`. There is no separate test split: `build_dataset.py` holds out
+   20% as `val`, which training only uses for model selection, so it doubles as the test set.
+
+8. **Predict.**
    ```powershell
    python predict.py --weights runs/detect/yolov8s_3cls/weights/best.pt --source some_photo.JPG
    python predict.py --weights ... --source data/images --conf 0.4
@@ -177,5 +185,5 @@ classes.yaml            class registry (names, prompts, max_boxes, background)
 configs/train.yaml      default training hyper-parameters
 yolo_pipeline/          shared helpers: paths/class loading/device (config.py), label IO (common.py)
 scripts/                prepare_images, bootstrap_labels, review_labels, build_dataset
-train.py  predict.py    entry points
+train.py  evaluate.py  predict.py    entry points
 ```
