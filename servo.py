@@ -6,6 +6,13 @@ from time import sleep
 import os
 from datetime import datetime
 
+GPIO.setmode(GPIO.BOARD)
+GPIO.setup(18, GPIO.OUT)
+
+pwm=GPIO.PWM(18, 50)
+
+pwm.start(0)
+
 from picamera2 import Picamera2
 from ultralytics import YOLO
 
@@ -15,7 +22,14 @@ servo = Servo(18)
 # set home directory
 home_dir = os.environ['HOME']
 
-while True:
-  for position in range (0, 180)
-  my_servo.write(position)
-  time.sleep_ms(25)
+def SetAngle(angle):
+	duty = angle / 18 + 2
+	GPIO.output(03, True)
+	pwm.ChangeDutyCycle(duty)
+	sleep(1)
+	GPIO.output(03, False)
+	pwm.ChangeDutyCycle(0)
+
+SetAngle(90)
+pwm.stop()
+GPIO.cleanup()
