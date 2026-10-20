@@ -1,4 +1,4 @@
-from gpiozero import Device, MotionSensor, LED
+from gpiozero import Device, MotionSensor, LED, AngularServo
 # from picamzero import Camera
 #from gpiozero.pins.lgpio import LGPIOFactory
 from signal import pause
@@ -17,7 +17,7 @@ from picamera2 import Picamera2
 from ultralytics import YOLO
 
 
-servo = Servo(18)
+servo = AngularServo(18)
 
 # set home directory
 home_dir = os.environ['HOME']
