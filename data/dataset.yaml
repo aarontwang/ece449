@@ -1,0 +1,8 @@
+path: C:\Users\aarow\ece449\data
+train: train.txt
+val: val.txt
+nc: 3
+names:
+  0: raccoon
+  1: squirrel
+  2: groundhog

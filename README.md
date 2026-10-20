@@ -1,0 +1,147 @@
+# ece449 – YOLOv8s animal / person detector
+
+Train a YOLOv8s object detector on your own photos. Classes are defined in one file
+(`classes.yaml`); adding a class later is a folder plus one yaml entry.
+
+Current classes: `raccoon`, `squirrel`, `groundhog`, plus a `no_animal` background folder.
+Planned: `person`, more animals.
+
+## Setup (once)
+
+Python 3.11–3.13 (3.14 does not have wheels for every dependency yet).
+
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+On an NVIDIA machine install the CUDA build of torch *before* the requirements, e.g.
+`pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124`
+(pick the line for your CUDA version at https://pytorch.org/get-started/locally/).
+Everything auto-detects the GPU; on this laptop it falls back to CPU.
+
+## Workflow
+
+```text
+data/<class>/*.JPG          <- you: one folder per class, originals (gitignored)
+data/images/<stem>.jpg      <- prepare_images.py: 1280px working copies (gitignored)
+data/labels/<stem>.txt      <- bootstrap_labels.py + review_labels.py: YOLO labels (versioned)
+data/train.txt, val.txt     <- build_dataset.py: split lists (versioned)
+data/dataset.yaml           <- build_dataset.py: what ultralytics trains on
+runs/detect/<name>/         <- train.py: weights, curves, confusion matrix
+```
+
+1. **Sort photos into class folders.** Move each photo into `data/raccoon/`, `data/squirrel/`,
+   `data/groundhog/`, or `data/no_animal/` (photos with nothing to detect). The folder is the
+   ground-truth class. Photos still loose in `data/` are ignored. Files starting with `._` are ignored.
+
+2. **Make working copies.** Resizes the 4592x3448 originals to 1280px so CPU training is fast.
+   ```powershell
+   python scripts/prepare_images.py
+   ```
+
+3. **Propose boxes.** Runs YOLO-World (open-vocabulary detector) with the `prompts` from
+   `classes.yaml` and keeps the top box per image. Downloads ~350 MB of weights the first time.
+   Images where nothing was found are listed in `data/needs_review.txt`. Background folders get
+   an empty label file. Existing label files are never overwritten unless you pass `--force`,
+   so reviewed labels are safe.
+   ```powershell
+   python scripts/bootstrap_labels.py
+   python scripts/bootstrap_labels.py --only-class squirrel --force   # redo one class
+   python scripts/bootstrap_labels.py --detector coco                 # fallback, COCO yolov8s
+   ```
+
+4. **Review the boxes.** To just look, `python scripts/render_labels.py` writes annotated
+   previews to `data/preview/<class>/` (images with no box are stamped "NO BOX"). To fix them,
+   use the small OpenCV editor. Walk through every image once; fix or draw boxes.
+   ```powershell
+   python scripts/review_labels.py                 # everything
+   python scripts/review_labels.py --needs-review  # only the empty ones
+   python scripts/review_labels.py --class groundhog
+   ```
+   Keys: `n`/`space` next, `p` previous, drag to draw, click to select, `d` delete, `x` clear all, `c` change
+   class of the selected box, `a` change class for new boxes, `r` reset, `s` save, `q` quit.
+   Labels are saved automatically when you move to another image.
+
+5. **Build the dataset.** Validates every label, writes a stratified 80/20 split and
+   `data/dataset.yaml`. Fails if an image in a real class has no box (pass `--allow-empty` to
+   keep those anyway) or if a background image has a box. Re-run on every new machine (the
+   yaml holds an absolute path).
+   ```powershell
+   python scripts/build_dataset.py
+   ```
+
+6. **Train.**
+   ```powershell
+   python train.py --smoke                    # 1 tiny epoch: proves everything works (~20 s on CPU)
+   python train.py                            # configs/train.yaml defaults: 100 epochs, 640px
+   python train.py --epochs 150 --batch 32 --name v2 --device 0
+   python train.py --opt lr0=0.002 --opt mosaic=0.5    # any ultralytics train() argument
+   python train.py --name v2 --resume         # continue an interrupted run
+   ```
+   Results land in `runs/detect/<name>/` (`weights/best.pt`, `results.png`, confusion matrix).
+   On this laptop's CPU expect roughly 1–3 minutes per epoch for the full dataset; do real runs
+   on a GPU machine or Colab (clone the repo, copy the `data/<class>/` folders, run steps 2 and
+   5, then train). Training never uploads to platform.ultralytics.com unless you pass `--upload`.
+
+7. **Predict.**
+   ```powershell
+   python predict.py --weights runs/detect/yolov8s_3cls/weights/best.pt --source some_photo.JPG
+   python predict.py --weights ... --source data/images --conf 0.4
+   python predict.py --weights ... --source clip.mp4
+   python predict.py --weights ... --source 0 --show      # webcam
+   ```
+   Annotated output goes to `runs/predict/<name>/`.
+
+## The `no_animal` background folder
+
+A detector has no "nothing here" class: it simply predicts no boxes. Photos in a folder marked
+`background: true` in `classes.yaml` get an empty label file, do not get a class id, and are
+mixed into train/val so the model learns to stay quiet on empty lawns. Ultralytics suggests
+background images be roughly 0–10% of the dataset. If a photo in that folder does contain an
+animal, move it to the right class folder; `build_dataset.py` refuses background images with boxes.
+
+## Adding a new class (e.g. `person`)
+
+1. Append to the **end** of `classes.yaml` (never reorder; the position among non-background
+   entries is the class id):
+   ```yaml
+     - name: person
+       prompts: [person, human]
+       max_boxes: 10          # several people may appear in one photo
+   ```
+2. Put the photos in `data/person/`.
+3. Run steps 2–5 again. Only the new images are resized and labeled:
+   ```powershell
+   python scripts/prepare_images.py
+   python scripts/bootstrap_labels.py --only-class person
+   python scripts/review_labels.py --class person
+   python scripts/build_dataset.py
+   ```
+4. Train. Either from the COCO weights again, or fine-tune from your previous best model
+   (ultralytics keeps every layer except the class head when the class count changes):
+   ```powershell
+   python train.py --model runs/detect/yolov8s_3cls/weights/best.pt --name yolov8s_4cls
+   ```
+
+If old photos also contain the new class (e.g. a person holding the raccoon), open them in the
+review tool, press `a` until the new class is shown, and draw the extra box.
+
+## Tuning the bootstrap
+
+- Objects that are tiny in the frame score low. The defaults (`--conf 0.03 --imgsz 1280`) are
+  deliberately permissive because only the single top box is kept and you review everything.
+- If a class gets few proposals, add synonyms to its `prompts` (e.g. `stuffed animal`, `toy`),
+  then `python scripts/bootstrap_labels.py --retry-empty` redoes only the images that got no box.
+- `max_boxes` controls how many boxes are kept per image for that class.
+
+## Layout
+
+```text
+classes.yaml            class registry (names, prompts, max_boxes, background)
+configs/train.yaml      default training hyper-parameters
+yolo_pipeline/          shared helpers: paths/class loading/device (config.py), label IO (common.py)
+scripts/                prepare_images, bootstrap_labels, review_labels, build_dataset
+train.py  predict.py    entry points
+```
