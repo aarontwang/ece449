@@ -1,0 +1,80 @@
+#!/bin/bash
+# Train YOLOv8s on one GPU as a SLURM job.
+#
+# Submit from the repo root:
+#     sbatch slurm/train.sbatch
+#     EPOCHS=150 NAME=v2 BATCH=32 sbatch slurm/train.sbatch
+#     MODEL=runs/detect/v1/weights/best.pt NAME=v2_finetune sbatch slurm/train.sbatch
+#     EXTRA="--opt lr0=0.002 --opt mosaic=0.5" sbatch slurm/train.sbatch
+#
+# Watch it:   squeue -u $USER      tail -f slurm/logs/yolov8s-<jobid>.out
+#
+# Cluster-specific lines are marked CHANGE ME. Check `sinfo` for partition names and
+# `module avail` for module names on your cluster.
+
+#SBATCH --job-name=yolov8s
+#SBATCH --partition=gpu-common          # CHANGE ME: e.g. gpu-common / scavenger-gpu (Duke DCC), gpu, a100 ...
+#SBATCH --gres=gpu:1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=32G
+#SBATCH --time=08:00:00
+#SBATCH --output=slurm/logs/%x-%j.out
+#SBATCH --error=slurm/logs/%x-%j.err
+##SBATCH --account=YOUR_GROUP            # CHANGE ME if your cluster bills to an account (remove one '#')
+#SBATCH --mail-type=END,FAIL            # optional e-mail on finish/fail
+#SBATCH --mail-user=atw34@duke.edu
+
+set -euo pipefail
+
+# ------------------------------------------------------------------ knobs (override via env)
+EPOCHS=${EPOCHS:-100}
+BATCH=${BATCH:-16}
+IMGSZ=${IMGSZ:-640}
+MODEL=${MODEL:-yolov8s.pt}
+NAME=${NAME:-yolov8s_${SLURM_JOB_ID:-local}}
+EXTRA=${EXTRA:-}                                   # extra train.py arguments
+MODULES=${MODULES:-}                               # CHANGE ME if needed, e.g. "Python/3.11 CUDA/12.4"
+TORCH_INDEX=${TORCH_INDEX:-https://download.pytorch.org/whl/cu124}   # match the cluster's CUDA driver
+VENV=${VENV:-.venv-linux}                          # separate from the Windows .venv
+
+# ------------------------------------------------------------------ environment
+cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")/..}"       # repo root (sbatch records where you ran it)
+mkdir -p slurm/logs
+echo "job ${SLURM_JOB_ID:-?} on $(hostname), $(date)"
+echo "repo: $(pwd)   commit: $(git rev-parse --short HEAD 2>/dev/null || echo '?')"
+
+if [ -n "$MODULES" ] && command -v module >/dev/null 2>&1; then
+    module purge
+    module load $MODULES
+fi
+
+# keep ultralytics' settings/cache off the shared home dir and out of git
+export YOLO_CONFIG_DIR="$PWD/.yolo_config"
+export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK:-4}
+
+if [ ! -x "$VENV/bin/python" ]; then
+    echo "creating $VENV (first run only)"
+    python3 -m venv "$VENV"
+    "$VENV/bin/pip" install -q --upgrade pip
+    "$VENV/bin/pip" install -q torch torchvision --index-url "$TORCH_INDEX"
+    "$VENV/bin/pip" install -q -r requirements.txt
+fi
+PY="$VENV/bin/python"
+
+nvidia-smi || echo "warning: nvidia-smi not found; train.py will fall back to CPU"
+"$PY" -c "import torch, ultralytics; print('torch', torch.__version__, 'cuda', torch.cuda.is_available(), 'ultralytics', ultralytics.__version__)"
+
+# ------------------------------------------------------------------ data + train
+"$PY" scripts/build_dataset.py                     # rewrites dataset.yaml with this machine's path
+
+"$PY" train.py \
+    --model "$MODEL" \
+    --epochs "$EPOCHS" \
+    --batch "$BATCH" \
+    --imgsz "$IMGSZ" \
+    --name "$NAME" \
+    --opt "workers=${SLURM_CPUS_PER_TASK:-4}" \
+    $EXTRA
+
+echo "done $(date)"
+echo "best weights: runs/detect/$NAME/weights/best.pt"

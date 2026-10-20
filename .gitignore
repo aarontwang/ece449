@@ -1,5 +1,7 @@
 # environment
-.venv/
+.venv*/
+.yolo_config/
+slurm/logs/
 __pycache__/
 *.pyc
 

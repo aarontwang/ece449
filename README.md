@@ -110,6 +110,24 @@ python train.py --epochs 100 --name yolov8s_3cls
 
 `train.py` picks the GPU automatically. Copy `runs/detect/<name>/weights/best.pt` back when done.
 
+### SLURM cluster
+
+`slurm/train.sbatch` does all of the above inside a job: creates `.venv-linux` on the first run,
+rebuilds `dataset.yaml`, trains on one GPU. Edit the `CHANGE ME` lines (partition, account,
+modules) for your cluster, then submit from the repo root:
+
+```bash
+sbatch slurm/train.sbatch                                   # defaults: 100 epochs, batch 16
+EPOCHS=150 BATCH=32 NAME=v2 sbatch slurm/train.sbatch       # override knobs via environment
+MODEL=runs/detect/v1/weights/best.pt NAME=v2 sbatch slurm/train.sbatch   # fine-tune
+squeue -u $USER                                             # job status
+tail -f slurm/logs/yolov8s-<jobid>.out                      # live training log
+```
+
+The first run spends a few minutes installing packages; later runs reuse the venv. Logs go to
+`slurm/logs/`, results to `runs/detect/<name>/`. To copy the weights back:
+`scp user@cluster:ece449/runs/detect/<name>/weights/best.pt .`
+
 ## The `no_animal` background folder
 
 A detector has no "nothing here" class: it simply predicts no boxes. Photos in a folder marked
