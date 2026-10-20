@@ -1,4 +1,4 @@
-from gpiozero import Device, MotionSensor, LED
+from gpiozero import Device, MotionSensor, LED, AngularServo
 # from picamzero import Camera
 #from gpiozero.pins.lgpio import LGPIOFactory
 from signal import pause
@@ -6,16 +6,17 @@ from time import sleep
 import os
 from datetime import datetime
 
-from picamera2 import Picamera2
-from ultralytics import YOLO
+#from picamera2 import Picamera2
+#from ultralytics import YOLO
 
 
-servo = Servo(18)
+servo = AngularServo(18)
 
 # set home directory
 home_dir = os.environ['HOME']
 
 while True:
-  for position in range (0, 180)
-  my_servo.write(position)
-  time.sleep_ms(25)
+  servo.angle = 0
+  sleep(2)
+  servo.angle = 90
+  sleep(2)
