@@ -14,3 +14,8 @@ servo = Servo(18)
 
 # set home directory
 home_dir = os.environ['HOME']
+
+while True:
+  for position in range (0, 180)
+  my_servo.write(position)
+  time.sleep_ms(25)
