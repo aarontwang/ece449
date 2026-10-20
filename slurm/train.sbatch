@@ -53,13 +53,21 @@ export YOLO_CONFIG_DIR="$PWD/.yolo_config"
 export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK:-4}
 
 if [ ! -x "$VENV/bin/python" ]; then
-    echo "creating $VENV (first run only)"
+    echo "creating $VENV with $(command -v python3): $(python3 --version)"
+    # torch wheels need Python >= 3.9; an older system python3 means you must set MODULES
+    python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' \
+        || { echo "python3 is too old for torch; set MODULES to a Python>=3.9 module (see 'module avail')"; exit 1; }
     python3 -m venv "$VENV"
-    "$VENV/bin/pip" install -q --upgrade pip
-    "$VENV/bin/pip" install -q torch torchvision --index-url "$TORCH_INDEX"
-    "$VENV/bin/pip" install -q -r requirements.txt
 fi
 PY="$VENV/bin/python"
+
+# (re)install whenever the packages are missing, so a half-finished first run self-heals
+if ! "$PY" -c "import torch, torchvision, ultralytics" >/dev/null 2>&1; then
+    echo "installing packages into $VENV (takes a few minutes)"
+    "$PY" -m pip install --upgrade pip
+    "$PY" -m pip install torch torchvision --index-url "$TORCH_INDEX"
+    "$PY" -m pip install -r requirements.txt
+fi
 
 nvidia-smi || echo "warning: nvidia-smi not found; train.py will fall back to CPU"
 "$PY" -c "import torch, ultralytics; print('torch', torch.__version__, 'cuda', torch.cuda.is_available(), 'ultralytics', ultralytics.__version__)"
