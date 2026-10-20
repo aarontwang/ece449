@@ -1,4 +1,17 @@
-data/
+# environment
+.venv/
+__pycache__/
+*.pyc
+
+# large / regenerable data (labels, split lists and dataset.yaml ARE versioned;
+# the photos in data/<class>/ are caught by the *.jpg / *.JPG rules below)
+data/images/
+data/preview/
+data/*.cache
 runs/
 
+# demo images and model weights
 *.jpg
+*.JPG
+*.pt
+weights/

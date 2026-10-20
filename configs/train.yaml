@@ -1,0 +1,13 @@
+# Default training hyper-parameters. Any key here is passed straight to
+# ultralytics' model.train(); override from the CLI with --opt key=value.
+epochs: 100
+imgsz: 640
+batch: 16
+patience: 30        # early-stop after N epochs without val improvement
+workers: 4
+cache: ram          # resized images are small; keep them in RAM
+seed: 0
+optimizer: auto
+close_mosaic: 10
+pretrained: true
+plots: true

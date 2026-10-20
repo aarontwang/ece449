@@ -1,0 +1,30 @@
+# Single source of truth for the detector's classes.
+#
+# ORDER MATTERS: a detectable class's position here (skipping background entries) is its
+# integer id in every label file. Append new classes at the END so existing labels stay
+# valid. Never reorder.
+#
+# Fields per class:
+#   name        - folder name under data/<name>/ and the label shown at inference
+#   prompts     - text prompts used by scripts/bootstrap_labels.py (YOLO-World) to
+#                 propose boxes; add synonyms (e.g. 'stuffed animal') if proposals are poor
+#   max_boxes   - how many boxes to keep per image when bootstrapping (1 = one
+#                 animal per photo; raise for classes that appear in groups)
+#   background  - true for a folder of photos with NOTHING to detect. They get an empty
+#                 label file, no class id, and teach the model to stay quiet on empty scenes.
+classes:
+  - name: raccoon
+    prompts: [raccoon, stuffed animal]    # distant/sideways shots are missed by 'raccoon' alone
+    max_boxes: 1
+  - name: squirrel
+    prompts: [squirrel, stuffed animal]   # the toy is tiny in many frames; a generic prompt helps
+    max_boxes: 1
+  - name: groundhog
+    prompts: [groundhog, woodchuck, stuffed animal]
+    max_boxes: 1
+  - name: no_animal
+    background: true
+  # Example of a future class (append here and create data/person/):
+  # - name: person
+  #   prompts: [person, human]
+  #   max_boxes: 10

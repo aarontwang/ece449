@@ -1,0 +1,7 @@
+# Install into a Python 3.11-3.13 virtual environment (see README).
+# CPU-only torch is pulled in automatically by ultralytics on Windows/macOS.
+# For an NVIDIA machine, install torch first from https://pytorch.org/get-started/locally/
+ultralytics>=8.3
+opencv-python>=4.9
+pyyaml>=6.0
+pillow>=10.0
