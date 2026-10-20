@@ -94,6 +94,22 @@ runs/detect/<name>/         <- train.py: weights, curves, confusion matrix
    ```
    Annotated output goes to `runs/predict/<name>/`.
 
+## Training on a GPU machine or Colab
+
+The repo carries everything training needs: the 1280px working copies in `data/images/`, the
+labels, and the split lists. The 2 GB of camera originals stay on the laptop.
+
+```bash
+git clone https://github.com/aarontwang/ece449.git && cd ece449
+python -m venv .venv && source .venv/bin/activate        # Linux/Colab
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124   # match your CUDA
+pip install -r requirements.txt
+python scripts/build_dataset.py        # rewrites dataset.yaml with this machine's absolute path
+python train.py --epochs 100 --name yolov8s_3cls
+```
+
+`train.py` picks the GPU automatically. Copy `runs/detect/<name>/weights/best.pt` back when done.
+
 ## The `no_animal` background folder
 
 A detector has no "nothing here" class: it simply predicts no boxes. Photos in a folder marked

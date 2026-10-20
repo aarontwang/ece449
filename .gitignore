@@ -3,9 +3,9 @@
 __pycache__/
 *.pyc
 
-# large / regenerable data (labels, split lists and dataset.yaml ARE versioned;
-# the photos in data/<class>/ are caught by the *.jpg / *.JPG rules below)
-data/images/
+# large / regenerable data. Versioned: labels, split lists, dataset.yaml and the 1280px
+# working copies in data/images/ (~140 MB) so a GPU machine can clone and train.
+# The 2 GB of camera originals in data/<class>/ are caught by the *.JPG rule below.
 data/preview/
 data/*.cache
 runs/
@@ -13,5 +13,6 @@ runs/
 # demo images and model weights
 *.jpg
 *.JPG
+!data/images/*.jpg
 *.pt
 weights/
