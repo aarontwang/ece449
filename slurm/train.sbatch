@@ -13,7 +13,7 @@
 # `module avail` for module names on your cluster.
 
 #SBATCH --job-name=yolov8s
-#SBATCH --partition=gpu-common          # CHANGE ME: e.g. gpu-common / scavenger-gpu (Duke DCC), gpu, a100 ...
+#SBATCH --partition=scavenger-gpu          # CHANGE ME: e.g. gpu-common / scavenger-gpu (Duke DCC), gpu, a100 ...
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G
