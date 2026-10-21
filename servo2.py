@@ -12,7 +12,7 @@ GPIO.setup(18, GPIO.OUT)
 
 pwm=GPIO.PWM(18, 50)
 
-pwm.start(0)
+pwm.start(1.5)
 
 
 servo = AngularServo(18)
@@ -20,14 +20,13 @@ servo = AngularServo(18)
 # set home directory
 home_dir = os.environ['HOME']
 
-def SetAngle(angle):
-	duty = angle / 18 + 2
-	GPIO.output(18, True)
-	pwm.ChangeDutyCycle(duty)
+while True:
+	#GPIO.output(18, True)
+	pwm.ChangeDutyCycle(7.5)
 	sleep(1)
-	GPIO.output(18, False)
-	pwm.ChangeDutyCycle(0)
+	pwm.ChangeDutyCycle(2.5)
+	#GPIO.output(18, False)
 
-SetAngle(90)
+#SetAngle(90)
 pwm.stop()
 GPIO.cleanup()
