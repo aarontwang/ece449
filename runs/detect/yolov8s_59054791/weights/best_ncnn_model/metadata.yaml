@@ -1,0 +1,22 @@
+description: Ultralytics best model trained on /work/atw34/ece449/data/dataset.yaml
+author: Ultralytics
+date: '2026-10-22T10:37:13.971336-04:00'
+version: 8.4.177
+license: AGPL-3.0 License (https://ultralytics.com/license)
+docs: https://docs.ultralytics.com
+stride: 32
+task: detect
+head: Detect
+batch: 1
+imgsz:
+- 640
+- 640
+names:
+  0: raccoon
+  1: squirrel
+  2: groundhog
+args:
+  batch: 1
+  quantize: null
+channels: 3
+end2end: false
