@@ -20,3 +20,6 @@ try:
         sleep(1)
         servo.angle = 90
         sleep(1)
+
+except KeyboardInterrupt:
+    servo.detach()
