@@ -1,33 +1,25 @@
-from gpiozero import Device, MotionSensor, LED, AngularServo
-# from picamzero import Camera
-#from gpiozero.pins.lgpio import LGPIOFactory
-from signal import pause
+from gpiozero import Device, AngularServo
+from gpiozero.pins.lgpio import LGPIOFactory
 from time import sleep
-import os
-from datetime import datetime
-import RPi.GPIO as GPIO
 
-GPIO.setmode(GPIO.BOARD)
-GPIO.setup(18, GPIO.OUT)
+Device.pin_factory = LGPIOFactory()  
 
-pwm=GPIO.PWM(18, 50)
+# BCM GPIO18 = physical pin 12
+servo = AngularServo(
+    17,
+    min_angle=-90, max_angle=90,
+    min_pulse_width=0.0005,   
+    max_pulse_width=0.0025,
+)
 
-pwm.start(0)
+try:
+    while True:
+        servo.angle = -90
+        sleep(1)
+        servo.angle = 0
+        sleep(1)
+        servo.angle = 90
+        sleep(1)
 
-
-servo = AngularServo(18)
-
-# set home directory
-home_dir = os.environ['HOME']
-
-def SetAngle(angle):
-	duty = angle / 18 + 2
-	GPIO.output(18, True)
-	pwm.ChangeDutyCycle(duty)
-	sleep(1)
-	GPIO.output(18, False)
-	pwm.ChangeDutyCycle(0)
-
-SetAngle(90)
-pwm.stop()
-GPIO.cleanup()
+except KeyboardInterrupt:
+    servo.detach()

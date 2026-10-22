@@ -1,9 +1,9 @@
 from gpiozero import Device, MotionSensor, LED
-#from gpiozero.pins.lgpio import LGPI0Factory
+from gpiozero.pins.lgpio import LGPIOFactory
 from signal import pause
 from time import sleep
 
-# Device.pin_factory = LGPI0Factory()
+Device.pin_factory = LGPIOFactory()
 pir = MotionSensor(12)
 led = LED(16)
 led.off()
