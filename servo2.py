@@ -1,6 +1,10 @@
 from gpiozero import Device, AngularServo
 from gpiozero.pins.lgpio import LGPIOFactory
 from time import sleep
+import warnings
+from gpiozero.exc import PWMSoftwareFallback
+
+warnings.filterwarnings("ignore", category=PWMSoftwareFallback)
 
 Device.pin_factory = LGPIOFactory()  
 
