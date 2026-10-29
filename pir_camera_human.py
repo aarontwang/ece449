@@ -1,9 +1,9 @@
-"""PIR-triggered camera that plays the scare sound only when a human is in the photo.
+"""PIR-triggered camera that plays the scare sound only when a stuffed animal (not a human) is in the photo.
 
 Copy of pir_camera.py using the YOLOv8-World NCNN export (yolov8s-worldv2_ncnn_model, classes
 person / stuffed animal / plush toy / teddy bear). Same rule as classify.py: a person box with
-confidence >= THRESHOLD covering >= MIN_AREA of the frame means human -> play sound. A plush alone,
-or a far-away pedestrian, stays silent. Thresholds are read from configs/classifier.yaml.
+confidence >= THRESHOLD covering >= MIN_AREA of the frame means human -> stay silent. Anything else
+(a plush alone, or only far-away pedestrians) -> play sound. Thresholds come from configs/classifier.yaml.
 """
 from gpiozero import Device, MotionSensor, LED
 # from gpiozero.pins.lgpio import LGPIOFactory
@@ -72,9 +72,11 @@ while True:
     label = "human" if conf >= THRESHOLD else "stuffed_animal"
     print(f"{label}  (person conf {conf:.2f}; boxes {[model.names[int(c)] for c in result.boxes.cls.tolist()]})")
 
-    if label == "human":
+    if label == "stuffed_animal":
         print("Kachow")
         play_sound()
+    else:
+        print("human present, staying quiet")
 
     # save annotated image, label in the filename
     dt = datetime.now()
