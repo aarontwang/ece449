@@ -24,7 +24,7 @@ classes:
     max_boxes: 1
   - name: no_animal
     background: true
-  # Example of a future class (append here and create data/person/):
-  # - name: person
-  #   prompts: [person, human]
-  #   max_boxes: 10
+  - name: person                 # id 3. 300 COCO val2017 photos (human-annotated boxes) in data/person/,
+    prompts: [person, human]     # plus people found in the lawn photos by bootstrap_labels.py --add-to-existing
+    max_boxes: 20
+  # Future classes: append here and create data/<name>/.

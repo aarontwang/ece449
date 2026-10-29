@@ -14,6 +14,9 @@ Usage:
     python scripts/bootstrap_labels.py --retry-empty        # retry only images that got no box (e.g. after adding prompts)
     python scripts/bootstrap_labels.py --force              # overwrite existing (reviewed!) labels
     python scripts/bootstrap_labels.py --detector coco      # fallback: COCO yolov8s, animal classes
+    python scripts/bootstrap_labels.py --add-to-existing person   # ADD person boxes to every image in the
+                                                            # other folders (e.g. pedestrians behind a plush);
+                                                            # existing boxes are kept, conf floor 0.3
 """
 from __future__ import annotations
 
@@ -25,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from yolo_pipeline.common import (  # noqa: E402
     Box,
     read_index,
+    read_labels,
     read_stem_set,
     write_labels,
     write_stem_set,
@@ -36,6 +40,7 @@ from yolo_pipeline.config import (  # noqa: E402
     NEEDS_REVIEW,
     ROOT,
     ClassSpec,
+    class_by_name,
     load_classes,
     pick_device,
 )
@@ -57,6 +62,13 @@ def top_boxes(result, cls_index: int, k: int, allowed: set[int] | None = None) -
     return [(cls_index, *xy) for _, xy in cands[:k]]
 
 
+def iou(a: Box, b: Box) -> float:
+    ax1, ay1, ax2, ay2 = a[1] - a[3] / 2, a[2] - a[4] / 2, a[1] + a[3] / 2, a[2] + a[4] / 2
+    bx1, by1, bx2, by2 = b[1] - b[3] / 2, b[2] - b[4] / 2, b[1] + b[3] / 2, b[2] + b[4] / 2
+    inter = max(0.0, min(ax2, bx2) - max(ax1, bx1)) * max(0.0, min(ay2, by2) - max(ay1, by1))
+    return inter / (a[3] * a[4] + b[3] * b[4] - inter + 1e-9)
+
+
 def load_detector(kind: str, weights: str | None):
     from ultralytics import YOLO, YOLOWorld
 
@@ -72,6 +84,46 @@ def coco_allowed(model, spec: ClassSpec) -> set[int]:
         wanted = COCO_ANIMALS & set(names)
         print(f"  {spec.name!r} is not a COCO class; accepting any COCO animal box instead")
     return {names[n] for n in wanted}
+
+
+def add_to_existing(spec: ClassSpec, args) -> None:
+    """Append boxes of `spec` to the labels of every image whose folder is a different class.
+
+    Used when a class (e.g. person) also shows up incidentally in other classes' photos. Those
+    objects must be labelled, otherwise training treats them as background. Images that already
+    have a box of this class are skipped, so the run is repeatable and reviewed labels are kept."""
+    rows = [r for r in read_index(INDEX_CSV) if r.cls != spec.name]
+    todo = [r for r in rows if not any(b[0] == spec.index for b in read_labels(LABELS / f"{r.stem}.txt"))]
+    print(f"[{spec.name}] adding boxes to {len(todo)} images from other folders "
+          f"({len(rows) - len(todo)} already have one); prompts={list(spec.prompts)} conf>={args.conf}")
+    if not todo:
+        return
+    device = pick_device(args.device)
+    model = load_detector(args.detector, args.weights)
+    allowed = None
+    if args.detector == "world":
+        model.set_classes(list(spec.prompts))
+    else:
+        allowed = coco_allowed(model, spec)
+    paths = [str(IMAGES / f"{r.stem}.jpg") for r in todo]
+    n_img = n_box = 0
+    for i in range(0, len(paths), args.batch):
+        chunk = paths[i : i + args.batch]
+        results = model.predict(chunk, conf=args.conf, imgsz=args.imgsz, device=device, verbose=False)
+        for p, res in zip(chunk, results):
+            lbl = LABELS / f"{Path(p).stem}.txt"
+            existing = read_labels(lbl)
+            # drop proposals that sit on an already-labelled object (YOLO-World happily calls a plush
+            # toy a 'person' at low confidence); the folder's own box wins
+            boxes = [b for b in top_boxes(res, spec.index, spec.max_boxes, allowed)
+                     if all(iou(b, e) < 0.3 for e in existing)]
+            if boxes:
+                write_labels(lbl, existing + boxes)
+                n_img += 1
+                n_box += len(boxes)
+        print(f"  {min(i + args.batch, len(paths))}/{len(paths)}", end="\r", flush=True)
+    print(f"  done; added {n_box} {spec.name} boxes to {n_img} images")
+    print("Check them: python scripts/render_labels.py   or   python scripts/review_labels.py")
 
 
 def main() -> None:
@@ -92,9 +144,17 @@ def main() -> None:
     ap.add_argument("--retry-empty", action="store_true",
                     help="also redo images whose label file exists but is empty (keeps non-empty labels)")
     ap.add_argument("--force", action="store_true", help="overwrite label files that already exist")
+    ap.add_argument("--add-to-existing", metavar="CLASS", default=None,
+                    help="append boxes of this class to images in OTHER class folders (keeps existing boxes); "
+                         "uses --conf 0.3 unless given")
     args = ap.parse_args()
 
     specs = load_classes()
+    if args.add_to_existing:
+        if "--conf" not in sys.argv:
+            args.conf = 0.3  # no folder guarantee here, so only keep confident boxes
+        add_to_existing(class_by_name(specs, args.add_to_existing), args)
+        return
     rows = read_index(INDEX_CSV)
     if args.only_class:
         rows = [r for r in rows if r.cls in set(args.only_class)]
