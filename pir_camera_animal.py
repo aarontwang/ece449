@@ -20,6 +20,7 @@ from picamera2 import Picamera2
 from ultralytics import YOLO
 
 from sound import play_sound
+from servo_script import servo_script
 
 
 # Device.pin_factory = LGPIOFactory()
