@@ -15,7 +15,7 @@ servo = AngularServo(
     min_pulse_width=0.0005,   
     max_pulse_width=0.0025,
 )
-def servo_script():
+def run_script():
   try:
       while True:
           servo.angle = -90
