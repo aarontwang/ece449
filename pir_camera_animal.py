@@ -43,7 +43,7 @@ MAX_DET = 20
 
 # configure camera
 picam2 = Picamera2()
-picam2.configure(picam2.create_preview_configuration(main={"format": "RGB888", "size": (4608, 2592)}))
+picam2.configure(picam2.create_preview_configuration(main={"format": "RGB888", "size": (2304, 1296)}))
 picam2.start()
 
 model = YOLO(MODEL)
