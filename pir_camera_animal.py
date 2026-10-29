@@ -50,6 +50,9 @@ model = YOLO(MODEL)
 PERSON = [i for i, n in model.names.items() if n == "person"][0]
 print(f"classes: {model.names}  human>={HUMAN_THRESHOLD} (area>={MIN_AREA})  animal>={ANIMAL_THRESHOLD}")
 
+# init model
+frame = picam2.capture_array()
+result = model(frame, imgsz=IMGSZ, conf=CONF_FLOOR, max_det=MAX_DET, verbose=False)[0]
 
 def decide(result) -> tuple[str, float, float]:
     """Return (label, best person conf, best plush conf) for one prediction result."""
