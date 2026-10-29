@@ -18,3 +18,4 @@ runs/
 !data/images/*.jpg
 *.pt
 weights/
+indoor_animal_photos/
