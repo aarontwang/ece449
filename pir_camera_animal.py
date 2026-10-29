@@ -35,6 +35,11 @@ HUMAN_THRESHOLD = 0.5    # min person-box confidence to count as a human present
 MIN_AREA = 0.01          # ignore person boxes under 1% of the frame (far-away pedestrians)
 ANIMAL_THRESHOLD = 0.3   # min stuffed-animal-box confidence for the sound
 IMGSZ = 640
+# Only boxes above the lower threshold can change the verdict. A lower floor (e.g. 0.01) makes the
+# model emit thousands of candidates and NMS on the Pi CPU exceeds its 2 s limit ('NMS time limit
+# exceeded'), after which the result may be incomplete.
+CONF_FLOOR = min(HUMAN_THRESHOLD, ANIMAL_THRESHOLD)
+MAX_DET = 20
 
 # configure camera
 picam2 = Picamera2()
@@ -75,7 +80,7 @@ while True:
 
     # take photo and classify it
     frame = picam2.capture_array()
-    result = model(frame, imgsz=IMGSZ, conf=0.01, verbose=False)[0]
+    result = model(frame, imgsz=IMGSZ, conf=CONF_FLOOR, max_det=MAX_DET, verbose=False)[0]
     label, person, plush = decide(result)
     print(f"{label}  (person {person:.2f}, plush {plush:.2f})")
 
