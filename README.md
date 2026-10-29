@@ -3,8 +3,12 @@
 Train a YOLOv8s object detector on your own photos. Classes are defined in one file
 (`classes.yaml`); adding a class later is a folder plus one yaml entry.
 
-Current classes: `raccoon`, `squirrel`, `groundhog`, plus a `no_animal` background folder.
-Planned: `person`, more animals.
+Current classes: `raccoon`, `squirrel`, `groundhog`, `person`, plus a `no_animal` background folder.
+
+Data: 273 outdoor lawn photos + 58 indoor close-ups (`indoor_*`) of the three plushes, and 300 COCO
+val2017 photos of people (`coco_*`, human-annotated boxes, CC-BY; see `data/person/`). People that
+happen to appear in the plush photos (122 pedestrians, a hand, legs) are labelled too, otherwise
+training would learn to ignore them.
 
 ## Setup (once)
 
@@ -208,8 +212,19 @@ animal, move it to the right class folder; `build_dataset.py` refuses background
    python train.py --model runs/detect/yolov8s_3cls/weights/best.pt --name yolov8s_4cls
    ```
 
-If old photos also contain the new class (e.g. a person holding the raccoon), open them in the
-review tool, press `a` until the new class is shown, and draw the extra box.
+If old photos also contain the new class (e.g. pedestrians behind the raccoon), add its boxes to
+every other folder's images automatically, then eyeball them in `data/preview/`:
+```powershell
+python scripts/bootstrap_labels.py --add-to-existing person     # keeps existing boxes; conf >= 0.3;
+                                                                 # skips proposals on an already-labelled object
+```
+Or open them in the review tool, press `a` until the new class is shown, and draw the box by hand.
+
+The `person` class was built this way: 300 COCO val2017 images with people (200 with a prominent
+person, 100 with only small ones) were placed in `data/person/` with their COCO person boxes
+converted to class id 3, then `--add-to-existing person` labelled the people in the plush photos.
+Close-up photos get better boxes at `--imgsz 640` than the 1280 default, which is tuned for tiny
+distant plushes.
 
 ## Tuning the bootstrap
 

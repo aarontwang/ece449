@@ -12,7 +12,7 @@ TRAIN_CONFIG = ROOT / "configs" / "train.yaml"
 
 DATA = ROOT / "data"
 RAW = DATA                               # data/<class>/*.JPG  (user-sorted originals)
-RESERVED_DIRS = {"images", "labels", "raw", "__pycache__"}  # folders under data/ that are not classes
+RESERVED_DIRS = {"images", "labels", "raw", "preview", "__pycache__"}  # folders under data/ that are not classes
 IMAGES = DATA / "images"                 # resized working copies, flat
 LABELS = DATA / "labels"                 # YOLO txt labels, flat, same stem as image
 TRAIN_LIST = DATA / "train.txt"          # split lists; lines are ./images/<stem>.jpg
