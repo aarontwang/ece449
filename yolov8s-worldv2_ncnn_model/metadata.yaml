@@ -1,0 +1,23 @@
+description: 'Ultralytics YOLOv8s-worldv2 model '
+author: Ultralytics
+date: '2026-10-29T07:27:37.749041-04:00'
+version: 8.4.177
+license: AGPL-3.0 License (https://ultralytics.com/license)
+docs: https://docs.ultralytics.com
+stride: 32
+task: detect
+head: WorldDetect
+batch: 1
+imgsz:
+- 640
+- 640
+names:
+  0: person
+  1: stuffed animal
+  2: plush toy
+  3: teddy bear
+args:
+  batch: 1
+  quantize: null
+channels: 3
+end2end: false

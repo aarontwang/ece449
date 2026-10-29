@@ -158,6 +158,25 @@ Checked: 273/273 plush photos -> `stuffed_animal`; the two people photos shipped
 `yolov8s-cls.pt` instead: put them in `data_cls/{train,val}/{human,stuffed_animal}/` and run
 `yolo classify train model=yolov8s-cls.pt data=data_cls`.
 
+### Deploying on NCNN (Raspberry Pi)
+
+`export.py` converts weights for CPU inference. For YOLO-World it bakes the classifier prompts in
+first (the exported model has the fixed classes `person`, `stuffed animal`, `plush toy`, `teddy bear`)
+and pre-normalises the prompt embeddings, because NCNN cannot run the head's normalize op.
+
+```powershell
+python export.py                                            # -> yolov8s-worldv2_ncnn_model/ (49 MB)
+python export.py --weights yolov8s.pt                       # plain COCO -> yolov8s_ncnn_model/
+python export.py --weights runs/detect/<name>/weights/best.pt   # the trained animal detector
+python classify.py --model yolov8s-worldv2_ncnn_model       # scripts accept the folder in place of .pt
+python predict.py --weights <name>_ncnn_model --source some_photo.JPG
+```
+
+Both NCNN exports reproduce the PyTorch results on the plush set and the people photos. Plain
+`yolov8s.pt` also works as the classifier (`--model yolov8s.pt`, matching COCO `person` /
+`teddy bear`) but is weaker: it calls one plush a person at 0.64 (272/273 correct) and only sees a
+teddy bear in a quarter of the plush photos, whereas YOLO-World gets 273/273. Prefer the World export.
+
 ## The `no_animal` background folder
 
 A detector has no "nothing here" class: it simply predicts no boxes. Photos in a folder marked
@@ -208,5 +227,5 @@ configs/train.yaml      default training hyper-parameters
 configs/classifier.yaml prompts/thresholds for the zero-shot human vs stuffed-animal classifier
 yolo_pipeline/          shared helpers: paths/class loading/device (config.py), label IO (common.py)
 scripts/                prepare_images, bootstrap_labels, review_labels, build_dataset
-train.py  evaluate.py  predict.py  classify.py    entry points
+train.py  evaluate.py  predict.py  classify.py  export.py    entry points
 ```
