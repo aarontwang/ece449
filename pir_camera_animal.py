@@ -14,6 +14,7 @@ from gpiozero import Device, MotionSensor, LED
 # from gpiozero.pins.lgpio import LGPIOFactory
 from time import sleep
 import os
+import threading
 from datetime import datetime
 
 from picamera2 import Picamera2
@@ -90,12 +91,13 @@ while True:
 
     if label == "stuffed_animal":
         print("Kachow")
-        run_servo()
-        play_sound()
-      
-        play_sound()
-        play_sound()
-        
+        # servo sweep (3 s of sleeps) and sounds (blocking aplay) at the same time:
+        # the servo runs in a background thread while the main thread plays the sounds
+        servo_thread = threading.Thread(target=run_servo, daemon=True)
+        servo_thread.start()
+        for _ in range(3):
+            play_sound()
+        servo_thread.join()
     else:
         print("staying quiet")
 
