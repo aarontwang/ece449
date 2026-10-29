@@ -91,12 +91,14 @@ while True:
 
     if label == "stuffed_animal":
         print("Kachow")
-        # servo sweep (3 s of sleeps) and sounds (blocking aplay) at the same time:
-        # the servo runs in a background thread while the main thread plays the sounds
-        servo_thread = threading.Thread(target=run_servo, daemon=True)
+        # servo and sounds at the same time: the servo sweeps back and forth in a background
+        # thread until the main thread has finished playing the sounds
+        stop_servo = threading.Event()
+        servo_thread = threading.Thread(target=run_servo, args=(stop_servo,), daemon=True)
         servo_thread.start()
         for _ in range(3):
             play_sound()
+        stop_servo.set()
         servo_thread.join()
     else:
         print("staying quiet")
