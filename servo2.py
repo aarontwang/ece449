@@ -15,7 +15,7 @@ servo = AngularServo(
     min_pulse_width=0.0005,   
     max_pulse_width=0.0025,
 )
-
+print("running servo")
 try:
     while True:
         servo.angle = -90
@@ -26,4 +26,5 @@ try:
         sleep(1)
 
 except KeyboardInterrupt:
+    print("stop running")
     servo.detach()

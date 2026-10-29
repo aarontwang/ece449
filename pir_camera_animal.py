@@ -90,9 +90,12 @@ while True:
 
     if label == "stuffed_animal":
         print("Kachow")
+        run_servo()
+        play_sound()
+      
         play_sound()
         play_sound()
-        play_sound()
+        
     else:
         print("staying quiet")
 
