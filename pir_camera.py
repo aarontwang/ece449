@@ -40,6 +40,8 @@ while True:
     led.on()
     
     play_sound()
+    play_sound()
+    play_sound()
     
     # take photo
     frame = picam2.capture_array()
