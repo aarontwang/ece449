@@ -136,6 +136,28 @@ The first run spends a few minutes installing packages; later runs reuse the ven
 `slurm/logs/`, results to `runs/detect/<name>/`. To copy the weights back:
 `scp user@cluster:ece449/runs/detect/<name>/weights/best.pt .`
 
+## Human vs stuffed-animal classifier (zero-shot, `classify.py`)
+
+A second, separate model labels each whole photo as `human` or `stuffed_animal`. It is **not
+trained**: there are no human photos to train on, so it uses the pretrained YOLOv8-World detector
+(`yolov8s-worldv2.pt`, the same weights the bootstrap uses) prompted with `person` and
+`stuffed animal` from `configs/classifier.yaml`. Rule: a photo is `human` when any person box
+scores >= `threshold` (0.5) and covers at least `min_area` (1%) of the frame; otherwise it is
+`stuffed_animal`. The area filter exists because 30 of the 273 plush photos have pedestrians far in
+the background; set `min_area: 0` if any visible person should count.
+
+```powershell
+python classify.py                                   # data/images -> runs/classify/classify/labels.csv
+python classify.py --source some_folder --save       # also copies photos into human/ and stuffed_animal/
+python classify.py --expect stuffed_animal           # all inputs are plushes: prints accuracy + misses
+python classify.py --model yolov8s.pt                # plain COCO weights (person / teddy bear) instead
+```
+
+Checked: 273/273 plush photos -> `stuffed_animal`; the two people photos shipped with ultralytics
+(`bus.jpg`, `zidane.jpg`) -> `human`, with either weights. If human photos ever exist, fine-tune
+`yolov8s-cls.pt` instead: put them in `data_cls/{train,val}/{human,stuffed_animal}/` and run
+`yolo classify train model=yolov8s-cls.pt data=data_cls`.
+
 ## The `no_animal` background folder
 
 A detector has no "nothing here" class: it simply predicts no boxes. Photos in a folder marked
@@ -183,7 +205,8 @@ review tool, press `a` until the new class is shown, and draw the extra box.
 ```text
 classes.yaml            class registry (names, prompts, max_boxes, background)
 configs/train.yaml      default training hyper-parameters
+configs/classifier.yaml prompts/thresholds for the zero-shot human vs stuffed-animal classifier
 yolo_pipeline/          shared helpers: paths/class loading/device (config.py), label IO (common.py)
 scripts/                prepare_images, bootstrap_labels, review_labels, build_dataset
-train.py  evaluate.py  predict.py    entry points
+train.py  evaluate.py  predict.py  classify.py    entry points
 ```

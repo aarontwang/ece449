@@ -1,0 +1,16 @@
+# Zero-shot human / stuffed-animal image classifier (classify.py). Nothing here is trained.
+# A pretrained YOLOv8 detector looks for the prompts below; an image is labelled `human` when any
+# human box scores >= threshold (a person holding a plush is still `human`), otherwise `stuffed_animal`.
+model: yolov8s-worldv2.pt         # YOLOv8-World, open vocabulary (same weights bootstrap_labels.py uses)
+# model: yolov8s.pt               # plain COCO YOLOv8s also works: prompts are matched to COCO names
+#                                   ("person", "teddy bear"); unknown prompts are ignored
+
+classes:                          # label -> detector prompts / COCO class names
+  human: [person]
+  stuffed_animal: [stuffed animal, plush toy, teddy bear]
+
+threshold: 0.5                    # min confidence of a human box to label the image human
+min_area: 0.01                    # ignore human boxes below this fraction of the image: skips far-away
+                                  # background pedestrians (30/273 plush photos have some). 0 = any visible
+                                  # person makes the photo human.
+imgsz: 640
