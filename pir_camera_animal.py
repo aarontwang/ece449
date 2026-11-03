@@ -32,6 +32,8 @@ led.off()
 home_dir = os.environ['HOME']
 repo = f"{home_dir}/ece449"
 
+sd_dir = "/media/kachow/0403-0201/images"
+
 MODEL = f"{repo}/yolov8s-worldv2_ncnn_model"
 HUMAN_THRESHOLD = 0.5    # min person-box confidence to count as a human present
 MIN_AREA = 0.01          # ignore person boxes under 1% of the frame (far-away pedestrians)
@@ -105,7 +107,7 @@ while True:
 
     # save annotated image, verdict in the filename
     dt = datetime.now()
-    result.save(filename=f"{repo}/images/result_{dt:%Y%m%d_%H%M%S}_{label}_p{person:.2f}_a{plush:.2f}.jpg")
+    result.save(filename=f"{sd_dir}/result_{dt:%Y%m%d_%H%M%S}_{label}_p{person:.2f}_a{plush:.2f}.jpg")
 
     # after motion sensed, stop PIR sensing for a period of time
     sleep(5)
