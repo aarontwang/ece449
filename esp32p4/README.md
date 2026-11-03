@@ -1,0 +1,88 @@
+# ESP32-P4 port of `pir_camera_animal.py`
+
+Same behaviour as the Raspberry Pi script, on the **DFRobot FireBeetle 2 ESP32-P4 AI Development
+Kit** (DFR1237) running DFRobot's MicroPython firmware: PIR motion -> photo -> detector ->
+scream + servo when a stuffed animal is in frame and no human is, annotated photo to the TF card.
+
+| | Raspberry Pi 5 (`../pir_camera_animal.py`) | ESP32-P4 (this folder) |
+|---|---|---|
+| runtime | Python + ultralytics + NCNN | MicroPython (DFRobot firmware) + built-in ESP-DL |
+| model | YOLO-World, prompts `person` / `stuffed animal` | firmware's YOLO11n COCO detector (80 classes) |
+| "stuffed animal" | prompt `stuffed animal` | COCO class 77 `teddy bear` |
+| "human" | prompt `person` | COCO class 0 `person` |
+| custom raccoon/squirrel/groundhog model | possible (NCNN export) | **not loadable** into this firmware |
+| sound | `aplay` to USB/HDMI audio | WAV over I2S to an amplifier board (none on the kit) |
+| servo while sound plays | thread | hardware `Timer` callback |
+
+Rule (unchanged, `rules.py`): a `person` box scoring >= 0.5 and covering >= 1 % of the frame means a
+human is present -> quiet. Otherwise a `teddy bear` box >= 0.3 -> scare. Otherwise nothing.
+
+## Files
+
+```text
+main.py       the loop: PIR -> capture -> decode -> CocoDetector -> decide -> scare -> save
+rules.py      decide(results, w, h, ...) on espdl-style dicts {"box","category","score"}
+imgutil.py    jpeg_dimensions() (camera frame size from the JPEG header), draw_rectangle()
+servo.py      Servo on a PWM pin; start_sweep()/stop() driven by machine.Timer
+sound.py      play_wav() through machine.I2S (MAX98357A or similar)
+test_rules.py laptop test of rules/imgutil, using a COCO yolov8s as a stand-in for the board model
+```
+
+## Hardware
+
+- Kit: ESP32-P4 (32 MB PSRAM, 16 MB flash), ESP32-C6 for Wi-Fi, MIPI-CSI camera (the kit's
+  SEN0173 5 MP Raspberry Pi camera), TF card slot, PDM microphone. No speaker output.
+- PIR sensor: VCC 5 V (or 3.3 V, depends on the module), GND, OUT -> **GPIO 4** (`PIR_PIN`).
+- Servo: 5 V, GND, signal -> **GPIO 5** (`SERVO_PIN`). Power the servo from 5 V, not from a 3.3 V pin.
+- I2S amplifier (MAX98357A): VIN 3V3, GND, BCLK -> **GPIO 20**, LRC -> **GPIO 21**, DIN -> **GPIO 22**
+  (`sound.py`), speaker on the amp output.
+- TF card: FAT32, holds the WAV and the saved photos. Mounted at `/sd` using the pins from the
+  DFRobot examples (CLK 43, CMD 44, D0-D3 39-42).
+- On-board LED is GPIO 3.
+
+Pins marked as mine are free choices; **check them against the IO expansion board silkscreen** and
+change the constants at the top of `main.py` / `sound.py`. Do not use GPIO 9, 12, 14-17 (ESP32-C6
+SDIO + microphone), 39-44 (TF card), 7/8 (I2C), 24/25 (USB).
+
+## Setup
+
+1. Flash DFRobot's ESP32-P4 MicroPython firmware at address **0x2000** (not 0x0) with the Espressif
+   Flash Download Tool or esptool, through the ESP32-P4 USB-C port. Firmware and steps:
+   https://wiki.dfrobot.com/tutorial/22586 (section "FireBeetle 2 ESP32-P4").
+2. Convert the scream to a 16-bit mono WAV and copy it to the TF card root as `scream16k.wav`:
+   ```powershell
+   ffmpeg -i "murder-scream-loud_C#_major.wav" -ac 1 -ar 16000 -sample_fmt s16 scream16k.wav
+   ```
+3. In Thonny (interpreter: MicroPython ESP32, the P4's COM port) upload `rules.py`, `imgutil.py`,
+   `servo.py`, `sound.py` and `main.py` to the board. `main.py` runs automatically at boot.
+4. Open the serial console: it prints the camera frame size, then one line per PIR trigger, e.g.
+   `stuffed_animal  (person 0.00, plush 0.81, 1 boxes, 850 ms)` followed by `Kachow` and the saved path.
+
+## Tuning
+
+- `ANIMAL_THRESHOLD` (0.3) and `HUMAN_THRESHOLD` (0.5) in `main.py`. The board's YOLO11n is
+  smaller than the YOLOv8s used to pick these values; look at the printed scores on a few real
+  triggers and adjust. If a plush is being called `cat` or `dog`, add those ids (15, 16) to
+  `rules.PLUSH_IDS`.
+- The detector runs at the camera's native JPEG size, read from the JPEG header at start-up. If a
+  trigger takes too long, reduce the camera resolution (if the firmware's `camera.init()` accepts
+  one) and keep detector/encoder in sync; `main.py` does that automatically from the first frame.
+- `N_SOUNDS` and `COOLDOWN_S` as on the Pi.
+
+## Testing on the laptop first
+
+```powershell
+.venv\Scripts\python esp32p4\test_rules.py
+```
+Checks `jpeg_dimensions` against Pillow, the drawing helper, and runs the decision rule on the
+indoor plush photos and the ultralytics people photos with a COCO yolov8s (person / teddy bear),
+the closest laptop stand-in for the on-board model. Expected: indoor -> `stuffed_animal`,
+people -> `human`.
+
+## If you need the custom model on the ESP32-P4
+
+The stock MicroPython firmware only ships Espressif's pre-quantized models. Running the
+raccoon/squirrel/groundhog/person detector on this board means an ESP-IDF (C++) project with
+ESP-DL: train YOLO11n on `data/dataset.yaml`, export ONNX, quantize to `.espdl` with esp-ppq,
+and reuse ESP-DL's YOLO11 pre/post-processing. That is a separate project; this folder is the
+drop-in equivalent of the Pi script with the models the firmware already has.
