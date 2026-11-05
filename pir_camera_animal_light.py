@@ -1,0 +1,131 @@
+"""PIR-triggered camera that plays the scare sound only when a stuffed animal, and no human, is in the photo.
+
+Copy of pir_camera.py using one NCNN model: the YOLOv8-World export (yolov8s-worldv2_ncnn_model,
+classes person / stuffed animal / plush toy / teddy bear, prompts baked in by export.py).
+  * human:   a person box with confidence >= HUMAN_THRESHOLD covering >= MIN_AREA of the frame
+             (same rule as classify.py / configs/classifier.yaml) -> stay silent
+  * plush:   otherwise, a stuffed-animal box with confidence >= ANIMAL_THRESHOLD -> play sound
+  * nothing: no box above either threshold (e.g. a false PIR trigger) -> stay silent
+Measured at 640px: a plush box >= 0.3 in 58/58 indoor photos (indoor_animal_photos/), but only in
+101/273 of the wide outdoor lawn photos, where the plush is tiny. Lower ANIMAL_THRESHOLD or move
+the camera closer if it misses outdoors.
+"""
+from gpiozero import Device, MotionSensor, LED, DigitalOutputDevice
+# from gpiozero.pins.lgpio import LGPIOFactory
+from time import sleep
+import os
+import threading
+from datetime import datetime
+
+from picamera2 import Picamera2
+from ultralytics import YOLO
+
+from sound import play_sound
+from servo_script import run_servo
+
+
+# Device.pin_factory = LGPIOFactory()
+pir = MotionSensor(12)
+led = LED(16)
+led.off()
+
+home_dir = os.environ['HOME']
+repo = f"{home_dir}/ece449"
+
+sd_dir = "/media/kachow/0403-0201/images"
+
+MODEL = f"{repo}/yolov8s-worldv2_ncnn_model"
+HUMAN_THRESHOLD = 0.5    # min person-box confidence to count as a human present
+MIN_AREA = 0.01          # ignore person boxes under 1% of the frame (far-away pedestrians)
+ANIMAL_THRESHOLD = 0.3   # min stuffed-animal-box confidence for the sound
+IMGSZ = 640
+# Only boxes above the lower threshold can change the verdict. A lower floor (e.g. 0.01) makes the
+# model emit thousands of candidates and NMS on the Pi CPU exceeds its 2 s limit ('NMS time limit
+# exceeded'), after which the result may be incomplete.
+CONF_FLOOR = min(HUMAN_THRESHOLD, ANIMAL_THRESHOLD)
+MAX_DET = 20
+
+# Relay control
+TRIGGER_PIN = 22
+outputlight = DigitalOutputDevice(
+    TRIGGER_PIN,
+    active_high = True,
+    initial_value = False
+)
+
+# configure camera
+picam2 = Picamera2()
+picam2.configure(picam2.create_preview_configuration(main={"format": "RGB888", "size": (2304, 1296)}))
+picam2.start()
+
+model = YOLO(MODEL)
+PERSON = [i for i, n in model.names.items() if n == "person"][0]
+print(f"classes: {model.names}  human>={HUMAN_THRESHOLD} (area>={MIN_AREA})  animal>={ANIMAL_THRESHOLD}")
+
+# init model
+frame = picam2.capture_array()
+result = model(frame, imgsz=IMGSZ, conf=CONF_FLOOR, max_det=MAX_DET, verbose=False)[0]
+
+def decide(result) -> tuple[str, float, float]:
+    """Return (label, best person conf, best plush conf) for one prediction result."""
+    person = plush = 0.0
+    b = result.boxes
+    for c, p, (w, h) in zip(b.cls.tolist(), b.conf.tolist(), b.xywhn[:, 2:].tolist()):
+        if int(c) == PERSON:
+            if w * h >= MIN_AREA:
+                person = max(person, p)
+        else:
+            plush = max(plush, p)
+    if person >= HUMAN_THRESHOLD:
+        return "human", person, plush
+    if plush >= ANIMAL_THRESHOLD:
+        return "stuffed_animal", person, plush
+    return "nothing", person, plush
+
+# light controlling function
+def light_on():
+    outputlight.on()
+    sleep(5)
+    outputlight.off()
+
+print("wait 5s")
+sleep(5)
+print("ready")
+
+while True:
+    pir.wait_for_motion()
+
+    print("motion")
+    led.on()
+
+    # take photo and classify it
+    frame = picam2.capture_array()
+    result = model(frame, imgsz=IMGSZ, conf=CONF_FLOOR, max_det=MAX_DET, verbose=False)[0]
+    label, person, plush = decide(result)
+    print(f"{label}  (person {person:.2f}, plush {plush:.2f})")
+
+    if label == "stuffed_animal":
+        print("Kachow")
+        # servo and sounds at the same time: the servo sweeps back and forth in a background
+        # thread until the main thread has finished playing the sounds
+        stop_servo = threading.Event()
+        servo_thread = threading.Thread(target=run_servo, args=(stop_servo,), daemon=True)
+        servo_thread.start()
+        for _ in range(3):
+            play_sound()
+            light_on()
+        stop_servo.set()
+        servo_thread.join()
+    else:
+        print("staying quiet")
+
+    # save annotated image, verdict in the filename
+    dt = datetime.now()
+    result.save(filename=f"{sd_dir}/result_{dt:%Y%m%d_%H%M%S}_{label}_p{person:.2f}_a{plush:.2f}.jpg")
+
+    # after motion sensed, stop PIR sensing for a period of time
+    sleep(5)
+
+    pir.wait_for_no_motion()
+    led.off()
+    print("motion stopped")

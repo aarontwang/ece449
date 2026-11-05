@@ -1,0 +1,38 @@
+nohup: ignoring input
+[48:36:39.670074585] [73826]  INFO Camera camera_manager.cpp:340 libcamera v0.7.2+rpt20261009
+[48:36:39.727066517] [73839]  INFO RPI pisp.cpp:725 libpisp version v1.7.0 07-08-2026 (09:22:13)
+[48:36:39.737926746] [73839]  WARN CameraSensorProperties camera_sensor_properties.cpp:626 No static properties available for 'imx708_wide_noir'
+[48:36:39.737944672] [73839]  WARN CameraSensorProperties camera_sensor_properties.cpp:628 Please consider updating the camera sensor properties database
+[48:36:39.933984838] [73839]  INFO IPAProxy ipa_proxy.cpp:184 Using tuning file /usr/share/libcamera/ipa/rpi/pisp/imx708_wide_noir.json
+[48:36:39.944509440] [73839]  WARN CameraSensor camera_sensor_legacy.cpp:518 'imx708_wide_noir': No sensor delays found in static properties. Assuming unverified defaults.
+[48:36:39.944924269] [73839]  INFO Camera camera_manager.cpp:223 Adding camera '/base/axi/pcie@1000120000/rp1/i2c@88000/imx708@1a' for pipeline handler rpi/pisp
+[48:36:39.944940084] [73839]  INFO RPI pisp.cpp:1186 Registered camera /base/axi/pcie@1000120000/rp1/i2c@88000/imx708@1a to CFE device /dev/media2 and ISP device /dev/media0 using PiSP variant BCM2712_D0
+[48:36:39.947577522] [73839]  WARN V4L2 v4l2_pixelformat.cpp:346 Unsupported V4L2 pixel format Nc30
+[48:36:39.947594688] [73839]  WARN V4L2 v4l2_pixelformat.cpp:346 Unsupported V4L2 pixel format Nc12
+[48:36:39.948161609] [73826]  INFO Camera camera.cpp:1216 configuring streams: (0) 2304x1296-RGB888/sRGB (1) 2304x1296-BGGR_PISP_COMP1/RAW
+[48:36:39.948262626] [73839]  INFO RPI pisp.cpp:1502 Sensor: /base/axi/pcie@1000120000/rp1/i2c@88000/imx708@1a - Selected sensor format: 2304x1296-SBGGR10_1X10/RAW - Selected CFE format: 2304x1296-PC1B/RAW
+Loading /home/kachow/ece449/yolov8s-worldv2_ncnn_model for NCNN inference...
+Loading /home/kachow/ece449/yolov8s-worldv2_ncnn_model for NCNN inference...
+classes: {0: 'person', 1: 'stuffed animal', 2: 'plush toy', 3: 'teddy bear'}  human>=0.5 (area>=0.01)  animal>=0.3
+Loading /home/kachow/ece449/yolov8s-worldv2_ncnn_model for NCNN inference...
+Playing WAVE '/usr/share/sounds/alsa/Front_Right.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Mono
+Playing WAVE '/usr/share/sounds/alsa/Front_Right.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Mono
+Playing WAVE '/home/kachow/ece449/murder-scream-loud_C#_major.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Stereo
+Playing WAVE '/home/kachow/ece449/murder-scream-loud_C#_major.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Stereo
+Playing WAVE '/home/kachow/ece449/murder-scream-loud_C#_major.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Stereo
+Playing WAVE '/usr/share/sounds/alsa/Front_Right.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Mono
+Playing WAVE '/usr/share/sounds/alsa/Front_Right.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Mono
+Playing WAVE '/usr/share/sounds/alsa/Front_Right.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Mono
+Playing WAVE '/home/kachow/ece449/murder-scream-loud_C#_major.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Stereo
+Playing WAVE '/home/kachow/ece449/murder-scream-loud_C#_major.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Stereo
+Playing WAVE '/home/kachow/ece449/murder-scream-loud_C#_major.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Stereo
+Playing WAVE '/usr/share/sounds/alsa/Front_Right.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Mono
+Playing WAVE '/home/kachow/ece449/murder-scream-loud_C#_major.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Stereo
+Playing WAVE '/usr/share/sounds/alsa/Front_Right.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Mono
+Playing WAVE '/home/kachow/ece449/murder-scream-loud_C#_major.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Stereo
+Playing WAVE '/home/kachow/ece449/murder-scream-loud_C#_major.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Stereo
+Playing WAVE '/usr/share/sounds/alsa/Front_Right.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Mono
+Playing WAVE '/usr/share/sounds/alsa/Front_Right.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Mono
+Playing WAVE '/home/kachow/ece449/murder-scream-loud_C#_major.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Stereo
+Playing WAVE '/usr/share/sounds/alsa/Front_Right.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Mono
+Playing WAVE '/home/kachow/ece449/murder-scream-loud_C#_major.wav' : Signed 16 bit Little Endian, Rate 48000 Hz, Stereo
