@@ -19,3 +19,4 @@ runs/
 *.pt
 weights/
 indoor_animal_photos/
+esp32p4/firmware/

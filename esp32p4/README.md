@@ -46,17 +46,38 @@ SDIO + microphone), 39-44 (TF card), 7/8 (I2C), 24/25 (USB).
 
 ## Setup
 
-1. Flash DFRobot's ESP32-P4 MicroPython firmware at address **0x2000** (not 0x0) with the Espressif
-   Flash Download Tool or esptool, through the ESP32-P4 USB-C port. Firmware and steps:
-   https://wiki.dfrobot.com/tutorial/22586 (section "FireBeetle 2 ESP32-P4").
-2. Convert the scream to a 16-bit mono WAV and copy it to the TF card root as `scream16k.wav`:
+Everything runs from the repo root with the project venv (`esptool` and `mpremote` are in
+`requirements.txt`). Plug the kit into the laptop with the USB-C port that shows up as a COM port
+(the ESP32-P4 port, not the ESP32-C6 one); check Device Manager > Ports.
+
+1. **Flash the MicroPython firmware (once).** Downloads DFRobot's ESP32-P4 build (8 MB), erases
+   the flash and writes it at **0x2000** (the address DFRobot specifies; 0x0 is wrong for this
+   board):
+   ```powershell
+   .venv\Scripts\python esp32p4\deploy.py --flash
+   ```
+   If esptool cannot connect: hold **BOOT**, tap **RST**, release BOOT, run it again. If more than
+   one COM port is present, add `--port COM7` (whatever yours is).
+2. **Upload the code.** Copies `rules.py`, `imgutil.py`, `servo.py`, `sound.py` and `main.py` to the
+   board and resets it; `main.py` runs at every boot from then on:
+   ```powershell
+   .venv\Scripts\python esp32p4\deploy.py --upload
+   ```
+3. **Watch it.** Serial console at 115200; the script prints the camera frame size and one line
+   per PIR trigger, e.g. `stuffed_animal  (person 0.00, plush 0.81, 1 boxes, 850 ms)`.
+   `Ctrl-C` stops `main.py` and drops to the REPL (needed before re-uploading), `Ctrl-]` exits:
+   ```powershell
+   .venv\Scripts\python esp32p4\deploy.py --monitor
+   ```
+4. **Scream on the TF card.** Convert to 16-bit mono WAV and copy it to the card root with a card
+   reader, then insert the card in the kit:
    ```powershell
    ffmpeg -i "murder-scream-loud_C#_major.wav" -ac 1 -ar 16000 -sample_fmt s16 scream16k.wav
    ```
-3. In Thonny (interpreter: MicroPython ESP32, the P4's COM port) upload `rules.py`, `imgutil.py`,
-   `servo.py`, `sound.py` and `main.py` to the board. `main.py` runs automatically at boot.
-4. Open the serial console: it prints the camera frame size, then one line per PIR trigger, e.g.
-   `stuffed_animal  (person 0.00, plush 0.81, 1 boxes, 850 ms)` followed by `Kachow` and the saved path.
+
+Thonny works too (interpreter "MicroPython (ESP32)", the same COM port): open each file and
+"Save as... > MicroPython device". The firmware link and 0x2000 address come from DFRobot's
+tutorial: https://wiki.dfrobot.com/tutorial/22586.
 
 ## Tuning
 

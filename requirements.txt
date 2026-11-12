@@ -5,3 +5,7 @@ ultralytics>=8.3
 opencv-python>=4.9
 pyyaml>=6.0
 pillow>=10.0
+
+# ESP32-P4 deployment tools (esp32p4/deploy.py)
+esptool>=5.0
+mpremote>=1.25
