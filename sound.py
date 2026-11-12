@@ -5,7 +5,8 @@ def play_sound():
 	
 	sounds = [
 	"/home/kachow/ece449/murder-scream-loud_C#_major.wav",
-	"/usr/share/sounds/alsa/Front_Right.wav",
+	"/home/kachow/ece449/scream_2.wav",
+	"/home/kachow/ece449/dog.wav",
 	]
 	
 	selected_sound = random.choice(sounds)
