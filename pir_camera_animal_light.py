@@ -103,12 +103,13 @@ while True:
     print("motion")
     led.on()
 
-    # if after 5pm and motion is detected, turn on light before picture
+    # if between 5pm and 7:30am and motion is detected, turn on light before picture
     ny_now = datetime.now(ZoneInfo("America/New_York"))
     print(ny_now)
 
-    t = time(17, 0, 0)
-    if ny_now.time() >= t:
+    sunset = time(17, 0, 0)
+    sunrise = time(7, 30, 0)
+    if ny_now.time() >= sunset or ny_now.time() <= sunrise:
         outputlight.on()
         sleep(0.5)
 
