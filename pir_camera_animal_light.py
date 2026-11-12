@@ -16,6 +16,8 @@ from time import sleep
 import os
 import threading
 from datetime import datetime
+from datetime import time
+from zoneinfo import ZoneInfo
 
 from picamera2 import Picamera2
 from ultralytics import YOLO
@@ -101,8 +103,22 @@ while True:
     print("motion")
     led.on()
 
+    # if after 5pm and motion is detected, turn on light before picture
+    ny_now = datetime.now(ZoneInfo("America/New_York"))
+    print(ny_now)
+
+    t = time(17, 0, 0)
+    if ny_now.time() >= t:
+        outputlight.on()
+        sleep(0.5)
+
     # take photo and classify it
     frame = picam2.capture_array()
+
+    # turn off light
+    sleep(0.5)
+    outputlight.off()
+
     result = model(frame, imgsz=IMGSZ, conf=CONF_FLOOR, max_det=MAX_DET, verbose=False)[0]
     label, person, plush = decide(result)
     print(f"{label}  (person {person:.2f}, plush {plush:.2f})")
