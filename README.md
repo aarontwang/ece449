@@ -3,7 +3,9 @@
 Train a YOLOv8s object detector on your own photos. Classes are defined in one file
 (`classes.yaml`); adding a class later is a folder plus one yaml entry.
 
-Current classes: `raccoon`, `squirrel`, `groundhog`, `person`, plus a `no_animal` background folder.
+Current classes: `raccoon`, `squirrel`, `groundhog`, `person`, `animal` (night photos of any plush, not
+sorted by species), plus a `no_animal` background folder. See "Animal vs person detector" below for the
+2-class model that is actually deployed.
 
 Data: 273 outdoor lawn photos + 58 indoor close-ups (`indoor_*`) of the three plushes, and 300 COCO
 val2017 photos of people (`coco_*`, human-annotated boxes, CC-BY; see `data/person/`). People that
@@ -162,6 +164,60 @@ Checked: 273/273 plush photos -> `stuffed_animal`; the two people photos shipped
 `yolov8s-cls.pt` instead: put them in `data_cls/{train,val}/{human,stuffed_animal}/` and run
 `yolo classify train model=yolov8s-cls.pt data=data_cls`.
 
+## Animal vs person detector (2 classes, trained)
+
+The Pi only needs one verdict per photo: `human`, `stuffed_animal` or `nothing`. This pipeline trains a
+2-class detector (`stuffed animal` = every plush, `person`) on all of `data/` plus the night flash photos,
+and scores it with exactly the rule `pir_camera_animal_light.py` applies.
+
+```text
+data/animal/night_*            <- night photos of ANY plush, not sorted by species (class `animal`, id 4)
+data/no_animal/night_*         <- night photos with nothing in them (background)
+data/images + data/labels      <- prepare_images.py / bootstrap_labels.py as usual (species ids)
+configs/binary.yaml            <- which class folders collapse into `stuffed animal` / `person` + the Pi thresholds
+data_binary/                   <- build_binary_dataset.py: hard-linked images, remapped labels, split, dataset.yaml (gitignored)
+runs/detect/binary_*/          <- train.py --data data_binary/dataset.yaml
+runs/eval_binary/<name>/       <- evaluate_binary.py: per-image confusion matrix + predictions.csv
+```
+
+Adding more photos: put plush photos in `data/animal/` (any species) or a species folder, empty scenes in
+`data/no_animal/`, then `prepare_images.py`, `bootstrap_labels.py --only-class animal`, check the boxes
+(`render_labels.py --class animal` / `review_labels.py --class animal`; night frames with a tiny plush are
+often missed and need a hand-drawn box), then rebuild.
+
+```powershell
+python scripts/build_binary_dataset.py                       # -> data_binary/dataset.yaml (nc 2)
+python train.py --smoke --data data_binary/dataset.yaml --model yolov8s-worldv2.pt   # plumbing check
+python train.py --data data_binary/dataset.yaml --model yolov8s-worldv2.pt --name binary_world   # fine-tune the deployed model
+python train.py --data data_binary/dataset.yaml --model yolov8s.pt --name binary_coco              # plain COCO start
+python evaluate_binary.py --weights runs/detect/binary_world/weights/best.pt `
+                          --weights runs/detect/binary_coco/weights/best.pt `
+                          --weights yolov8s-worldv2_ncnn_model              # deployed zero-shot model as the baseline
+python export.py --weights runs/detect/binary_world/weights/best.pt --no-prompts   # -> best_ncnn_model/
+```
+
+Fine-tuning `yolov8s-worldv2.pt` keeps the YOLO-World head: the class names are embedded with CLIP
+(frozen), so `stuffed animal` / `person` are kept as names and the `clip` package must be installed
+(ultralytics' fork, `pip install git+https://github.com/ultralytics/CLIP.git`; the sbatch does it).
+`yolov8s.pt` is the ordinary fine-tune without that dependency. `evaluate_binary.py` reports the two
+numbers that matter on the Pi besides accuracy: `human -> stuffed_animal` (would scare a person) and
+missed animals. `classify.py --config configs/classifier_binary.yaml --model <best.pt> --source <folder>`
+runs the same kind of verdict on any folder of photos.
+
+On the cluster, `slurm/train_binary.sbatch` is a job array: task 0 trains the World fine-tune, task 1 the
+COCO fine-tune, each followed by `evaluate_binary.py`.
+
+```bash
+sbatch slurm/train_binary.sbatch                      # both; runs land in runs/detect/binary_{world,coco}_<jobid>/
+sbatch --array=0 slurm/train_binary.sbatch            # World only
+EPOCHS=150 BATCH=32 sbatch slurm/train_binary.sbatch
+tail -f slurm/logs/binary-<jobid>_0.out
+```
+
+Deploying: export the winner (`export.py ... --no-prompts`), copy `best_ncnn_model/` to the Pi and point
+`MODEL` in `pir_camera_animal_light.py` at that folder. `decide()` there needs no change: it looks up the
+class named `person` and treats every other class as a plush.
+
 ### Deploying on NCNN (Raspberry Pi)
 
 `export.py` converts weights for CPU inference. For YOLO-World it bakes the classifier prompts in
@@ -240,7 +296,9 @@ distant plushes.
 classes.yaml            class registry (names, prompts, max_boxes, background)
 configs/train.yaml      default training hyper-parameters
 configs/classifier.yaml prompts/thresholds for the zero-shot human vs stuffed-animal classifier
-yolo_pipeline/          shared helpers: paths/class loading/device (config.py), label IO (common.py)
-scripts/                prepare_images, bootstrap_labels, review_labels, build_dataset
-train.py  evaluate.py  predict.py  classify.py  export.py    entry points
+configs/binary.yaml     class groups + Pi thresholds for the trained 2-class animal/person model
+yolo_pipeline/          shared helpers: paths/class loading/device (config.py), label IO (common.py), Pi verdict rule (verdict.py)
+scripts/                prepare_images, bootstrap_labels, review_labels, build_dataset, build_binary_dataset
+train.py  evaluate.py  evaluate_binary.py  predict.py  classify.py  export.py    entry points
+slurm/                  train.sbatch (species detector), train_binary.sbatch (2-class job array)
 ```

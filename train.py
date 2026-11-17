@@ -8,6 +8,7 @@ Usage:
     python train.py --epochs 150 --batch 32 --name v2
     python train.py --model runs/detect/v1/weights/best.pt --name v2_with_person   # fine-tune after adding a class
     python train.py --opt lr0=0.002 --opt mosaic=0.5   # any extra ultralytics train() argument
+    python train.py --data data_binary/dataset.yaml --model yolov8s-worldv2.pt   # 2-class animal/person, fine-tuned YOLO-World
 """
 from __future__ import annotations
 
@@ -49,13 +50,13 @@ def main() -> None:
 
     if not Path(args.data).exists():
         raise SystemExit(f"{args.data} not found. Run scripts/build_dataset.py first.")
-    names = class_names()
     with open(args.data, encoding="utf-8") as f:
         ds = yaml.safe_load(f)
-    ds_names = list(ds.get("names", {}).values()) if isinstance(ds.get("names"), dict) else ds.get("names")
-    if ds_names != names:
+    names = list(ds.get("names", {}).values()) if isinstance(ds.get("names"), dict) else ds.get("names")
+    if Path(args.data).resolve() == DATASET_YAML.resolve() and names != class_names():
+        # other datasets (e.g. data_binary/dataset.yaml) define their own classes
         raise SystemExit(
-            f"classes.yaml {names} != dataset.yaml {ds_names}. Re-run scripts/build_dataset.py."
+            f"classes.yaml {class_names()} != dataset.yaml {names}. Re-run scripts/build_dataset.py."
         )
 
     with open(args.config, encoding="utf-8") as f:

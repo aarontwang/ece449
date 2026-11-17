@@ -1,0 +1,23 @@
+# The 2-class "animal vs person" detector (scripts/build_binary_dataset.py, evaluate_binary.py).
+#
+# classes: class name written to data_binary/dataset.yaml (order = class id) -> the class folders from
+# classes.yaml whose boxes are collapsed into it. Every non-background class in classes.yaml must appear
+# in exactly one group. 'stuffed animal' is kept as the name (not 'animal') because fine-tuning YOLO-World
+# embeds the class NAME with frozen CLIP, and it is the vocabulary the deployed model already uses.
+classes:
+  stuffed animal: [raccoon, squirrel, groundhog, animal]
+  person: [person]
+
+val_frac: 0.2       # stratified by source folder, deterministic
+seed: 0
+
+# Image-level rule, identical to pir_camera_animal_light.py (yolo_pipeline/verdict.py):
+#   human          a person box with conf >= human_threshold covering >= min_area of the frame
+#   stuffed_animal otherwise, any non-person box with conf >= animal_threshold
+#   nothing        otherwise
+verdict:
+  human_threshold: 0.5
+  min_area: 0.01
+  animal_threshold: 0.3
+  imgsz: 640
+  max_det: 20

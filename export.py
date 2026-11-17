@@ -8,6 +8,8 @@ Usage:
     python export.py --weights runs/detect/v1/weights/best.pt # the trained raccoon/squirrel/groundhog detector
     python export.py --format onnx --imgsz 320
     python export.py --half                                   # fp16 weights (smaller, fine on Pi)
+    python export.py --weights runs/detect/binary_world_123/weights/best.pt --no-prompts
+                                        # fine-tuned 2-class World model: keep its trained classes (stuffed animal / person)
 Output: a sibling folder/file next to the weights, e.g. yolov8s-worldv2_ncnn_model/ (model.ncnn.param,
 model.ncnn.bin, metadata.yaml). Load it with YOLO("<that folder>") in predict.py / classify.py.
 """
@@ -59,14 +61,21 @@ def main() -> None:
 
     _platform_cb.callbacks.clear()  # never upload to platform.ultralytics.com
 
+    from ultralytics.nn.tasks import WorldModel
+
     model = YOLO(args.weights)
-    if hasattr(model, "set_classes") and not args.no_prompts:
-        with open(args.prompts, encoding="utf-8") as f:
-            cfg = yaml.safe_load(f)
-        prompts = [str(p) for ps in cfg["classes"].values() for p in ps]
-        model.set_classes(prompts)
-        print(f"baked prompts into YOLO-World: {prompts}")
-        prenormalize_text_features(model)
+    # A fine-tuned World checkpoint (runs/.../best.pt) loads as a plain YOLO wrapper, so look at the network
+    if isinstance(model.model, WorldModel):
+        if args.no_prompts:
+            print(f"keeping the trained YOLO-World vocabulary: {list(model.names.values())}")
+        else:
+            with open(args.prompts, encoding="utf-8") as f:
+                cfg = yaml.safe_load(f)
+            prompts = [str(p) for ps in cfg["classes"].values() for p in ps]
+            model.model.set_classes(prompts)
+            model.model.names = prompts
+            print(f"baked prompts into YOLO-World: {prompts}")
+        prenormalize_text_features(model)  # required for NCNN whatever the vocabulary
     print(f"classes: {model.names}")
 
     out = model.export(format=args.format, imgsz=args.imgsz, half=args.half)

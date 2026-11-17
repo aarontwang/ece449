@@ -1,0 +1,8 @@
+# classify.py config for the trained 2-class model (its class names are matched, nothing is prompted):
+#   python classify.py --config configs/classifier_binary.yaml --model runs/detect/<name>/weights/best.pt --source <folder>
+classes:
+  human: [person]
+  stuffed_animal: [stuffed animal]
+threshold: 0.5
+min_area: 0.01
+imgsz: 640

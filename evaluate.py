@@ -4,6 +4,8 @@ Usage:
     python evaluate.py --weights runs/detect/yolov8s_3cls/weights/best.pt          # val split (default)
     python evaluate.py --weights ... --split train                                  # sanity: training set
     python evaluate.py --weights ... --conf 0.25 --name eval_v2
+    python evaluate.py --weights runs/detect/binary_world_123/weights/best.pt --data data_binary/dataset.yaml
+(For the per-image human / stuffed_animal / nothing accuracy the Pi cares about, use evaluate_binary.py.)
 Outputs go to runs/eval/<name>/ (confusion_matrix.png, PR curves, val_batch*_pred.jpg).
 """
 from __future__ import annotations
@@ -41,7 +43,7 @@ def main() -> None:
     if args.split not in ds:
         raise SystemExit(f"{args.data} has no '{args.split}' entry (splits: {[k for k in ('train', 'val', 'test') if k in ds]})")
     ds_names = list(ds["names"].values()) if isinstance(ds["names"], dict) else ds["names"]
-    if ds_names != class_names():
+    if Path(args.data).resolve() == DATASET_YAML.resolve() and ds_names != class_names():
         raise SystemExit(f"classes.yaml {class_names()} != dataset.yaml {ds_names}. Re-run scripts/build_dataset.py.")
 
     weights = Path(args.weights)

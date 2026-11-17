@@ -27,4 +27,7 @@ classes:
   - name: person                 # id 3. 300 COCO val2017 photos (human-annotated boxes) in data/person/,
     prompts: [person, human]     # plus people found in the lawn photos by bootstrap_labels.py --add-to-existing
     max_boxes: 20
+  - name: animal                 # id 4: night flash photos of ANY plush (data/animal/night_*), not sorted
+    prompts: [stuffed animal, plush toy, teddy bear]   # by species. Collapsed with the species folders into
+    max_boxes: 1                                        # one class by configs/binary.yaml (animal-vs-person model).
   # Future classes: append here and create data/<name>/.

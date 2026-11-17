@@ -9,6 +9,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 CLASSES_YAML = ROOT / "classes.yaml"
 TRAIN_CONFIG = ROOT / "configs" / "train.yaml"
+BINARY_CONFIG = ROOT / "configs" / "binary.yaml"   # 2-class animal-vs-person dataset + Pi verdict thresholds
 
 DATA = ROOT / "data"
 RAW = DATA                               # data/<class>/*.JPG  (user-sorted originals)
@@ -20,6 +21,9 @@ VAL_LIST = DATA / "val.txt"
 DATASET_YAML = DATA / "dataset.yaml"
 INDEX_CSV = DATA / "image_classes.csv"   # stem,class,source  (written by prepare_images)
 NEEDS_REVIEW = DATA / "needs_review.txt" # stems with no/uncertain boxes
+
+DATA_BINARY = ROOT / "data_binary"       # 2-class dataset built by scripts/build_binary_dataset.py (gitignored)
+BINARY_DATASET_YAML = DATA_BINARY / "dataset.yaml"
 
 RUNS = ROOT / "runs"
 
