@@ -69,12 +69,13 @@ Everything runs from the repo root with the project venv (`esptool` and `mpremot
    ```powershell
    .venv\Scripts\python esp32p4\deploy.py --monitor
    ```
-4. **Sound files.** Convert and copy over USB onto the board's flash in one go (no ffmpeg needed;
-   any PCM WAV in, 16 kHz mono 16-bit out, loudness normalised). Several files are allowed and
-   `main.py` picks one at random per scare, like the Pi's `sound.py`:
+4. **Sound files.** The three clips the Pi uses (`dog.wav`, the scream, `scream_2.wav`) are already
+   converted in `esp32p4/sounds/` (16 kHz mono 16-bit, loudness normalised, 258 KB total). Copy
+   them over USB onto the board's flash; `main.py` picks one at random per scare, like the Pi's
+   `sound.py`. Other WAVs are converted on the fly (no ffmpeg needed):
    ```powershell
-   .venv\Scripts\python esp32p4\deploy.py --sounds "murder-scream-loud_C#_major.wav"
-   .venv\Scripts\python esp32p4\deploy.py --sounds scream1.wav scream2.wav
+   .venv\Scripts\python esp32p4\deploy.py --sounds                     # the three ready-made clips
+   .venv\Scripts\python esp32p4\deploy.py --sounds new1.wav new2.wav   # convert + upload others
    ```
    They land in `/sounds/` on the board (the 0.66 s scream is 20 KB; the flash has megabytes
    free). Press Ctrl-C in the monitor first if `main.py` is running. Alternative without USB:

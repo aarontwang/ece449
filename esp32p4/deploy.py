@@ -7,8 +7,9 @@ Run from the repo root with the project venv (esptool + mpremote are installed i
     python esp32p4/deploy.py --flash --upload   # both
     python esp32p4/deploy.py --monitor          # serial console (Ctrl-] to quit), Ctrl-C stops main.py
     python esp32p4/deploy.py --upload --port COM7
+    python esp32p4/deploy.py --sounds           # upload the converted clips in esp32p4/sounds/ to /sounds/ on the board
     python esp32p4/deploy.py --sounds "murder-scream-loud_C#_major.wav" other.wav
-                                                # convert to 16 kHz mono 16-bit and copy to /sounds/ on the board
+                                                # convert other WAVs to 16 kHz mono 16-bit and upload them
     python esp32p4/deploy.py --sounds scream.wav --convert-only out_dir
                                                 # just convert (then copy out_dir/*.wav to the TF card's sounds/ folder)
 
@@ -157,8 +158,9 @@ def main() -> None:
     ap.add_argument("--upload", action="store_true", help="copy the .py files and reset")
     ap.add_argument("--monitor", action="store_true", help="open the serial REPL")
     ap.add_argument("--download-only", action="store_true", help="just fetch the firmware file")
-    ap.add_argument("--sounds", nargs="+", metavar="WAV", default=None,
-                    help="WAV files to convert (16 kHz mono 16-bit) and copy to /sounds/ on the board")
+    ap.add_argument("--sounds", nargs="*", metavar="WAV", default=None,
+                    help="WAV files to convert (16 kHz mono 16-bit) and copy to /sounds/ on the board; "
+                         "with no files, uploads the ready-made esp32p4/sounds/*.wav")
     ap.add_argument("--convert-only", metavar="DIR", default=None,
                     help="with --sounds: write the converted files to DIR (for the TF card) and do not touch the board")
     args = ap.parse_args()
@@ -166,6 +168,11 @@ def main() -> None:
     if args.download_only:
         download_firmware()
         return
+    if args.sounds is not None and not args.sounds:
+        args.sounds = sorted(str(p) for p in (HERE / "sounds").glob("*.wav"))
+        if not args.sounds:
+            ap.error("no WAV files given and esp32p4/sounds/ is empty")
+        print("using", args.sounds)
     if args.sounds and args.convert_only:
         convert_sounds(args.sounds, Path(args.convert_only))
         return
