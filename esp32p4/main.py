@@ -14,6 +14,7 @@ indoor photos; the on-board YOLO11n is smaller, so expect to tune ANIMAL_THRESHO
 """
 import gc
 import os
+import random
 import time
 
 import camera
@@ -37,7 +38,8 @@ HUMAN_THRESHOLD = 0.5    # min person-box score to count as a human present -> s
 MIN_AREA = 0.01          # ignore person boxes under 1% of the frame (far-away pedestrians)
 ANIMAL_THRESHOLD = 0.3   # min teddy-bear-box score for the scare
 N_SOUNDS = 3
-SOUND_FILE = "/sd/scream16k.wav"   # PCM 16-bit WAV on the TF card (see sound.py)
+SOUND_DIRS = ("/sd/sounds", "/sounds")   # 16-bit WAVs; TF card folder first, then the board flash
+                                         # (filled by: python esp32p4/deploy.py --sounds <wav files>)
 COOLDOWN_S = 5
 SAVE_DIR = "/sd/images"
 
@@ -65,7 +67,23 @@ decoder = Decoder()
 encoder = Encoder(width=WIDTH, height=HEIGHT, pixel_format="RGB888")
 detector = CocoDetector(width=WIDTH, height=HEIGHT)
 rtc = RTC()
-print("human>=%.2f (area>=%.2f)  animal>=%.2f  sounds=%d" % (HUMAN_THRESHOLD, MIN_AREA, ANIMAL_THRESHOLD, N_SOUNDS))
+
+
+def find_sounds():
+    files = []
+    for d in SOUND_DIRS:
+        try:
+            files += [d + "/" + f for f in os.listdir(d) if f.lower().endswith(".wav")]
+        except OSError:
+            pass  # folder not there
+    return files
+
+
+SOUNDS = find_sounds()
+print("human>=%.2f (area>=%.2f)  animal>=%.2f  sounds=%d x %d files %s"
+      % (HUMAN_THRESHOLD, MIN_AREA, ANIMAL_THRESHOLD, N_SOUNDS, len(SOUNDS), SOUNDS))
+if not SOUNDS:
+    print("WARNING: no .wav found in %s; the scare will be servo-only" % (SOUND_DIRS,))
 
 
 def timestamp():
@@ -82,9 +100,11 @@ def scare():
     """Servo sweeps in the background (Timer) while the sounds play in the foreground."""
     servo.start_sweep(positions=(-90, 0, 90), step_ms=1000)
     try:
+        if not SOUNDS:
+            time.sleep(3)
         for _ in range(N_SOUNDS):
-            play_wav(SOUND_FILE)
-    except Exception as e:            # missing WAV / no amp wired: still finish the sweep
+            play_wav(random.choice(SOUNDS))   # like the Pi's sound.py: a random clip each time
+    except Exception as e:            # bad WAV / no amp wired: still finish the sweep
         print("sound failed:", e)
         time.sleep(3)
     finally:

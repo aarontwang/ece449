@@ -7,6 +7,10 @@ Run from the repo root with the project venv (esptool + mpremote are installed i
     python esp32p4/deploy.py --flash --upload   # both
     python esp32p4/deploy.py --monitor          # serial console (Ctrl-] to quit), Ctrl-C stops main.py
     python esp32p4/deploy.py --upload --port COM7
+    python esp32p4/deploy.py --sounds "murder-scream-loud_C#_major.wav" other.wav
+                                                # convert to 16 kHz mono 16-bit and copy to /sounds/ on the board
+    python esp32p4/deploy.py --sounds scream.wav --convert-only out_dir
+                                                # just convert (then copy out_dir/*.wav to the TF card's sounds/ folder)
 
 The port is auto-detected when exactly one serial port is present. Plug the kit in through the
 USB-C port that shows up as a COM port (the ESP32-P4 one). If esptool cannot connect, hold BOOT,
@@ -24,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 FIRMWARE_URL = "https://dfimg.dfrobot.com/62d52567aa9508d63a4247a1/wikien/a1423113b160fdd6fc83f02ab7528b40.bin"
 FIRMWARE = HERE / "firmware" / "dfrobot_esp32p4_micropython.bin"   # gitignored, ~8 MB
 FLASH_ADDR = "0x2000"            # DFRobot's P4 build; 0x0 would brick the boot flow
-BOARD_FILES = ["rules.py", "imgutil.py", "servo.py", "sound.py", "main.py"]
+BOARD_FILES = ["rules.py", "imgutil.py", "servo.py", "sound.py", "main.py"]   # sounds go via --sounds
 PY = sys.executable
 
 
@@ -75,6 +79,72 @@ def upload(port: str) -> None:
     print("uploaded; main.py starts on reset. Use --monitor to watch it.")
 
 
+def convert_wav(src: Path, dst: Path, rate: int = 16000) -> None:
+    """Any PCM WAV -> 16-bit mono `rate` Hz WAV (what sound.py streams to the I2S amp). numpy only, no ffmpeg."""
+    import wave
+
+    import numpy as np
+
+    with wave.open(str(src), "rb") as w:
+        ch, width, sr, n = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
+        raw = w.readframes(n)
+    if width == 2:
+        x = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
+    elif width == 1:
+        x = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
+    elif width == 4:
+        x = np.frombuffer(raw, dtype="<i4").astype(np.float32) / 2147483648.0
+    elif width == 3:
+        b = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 3)
+        x = ((b[:, 0].astype(np.int32) | (b[:, 1].astype(np.int32) << 8) | (b[:, 2].astype(np.int8).astype(np.int32) << 16))
+             .astype(np.float32) / 8388608.0)
+    else:
+        raise SystemExit(f"{src}: unsupported sample width {width}")
+    x = x.reshape(-1, ch).mean(axis=1)                       # stereo -> mono
+    if sr != rate:
+        t_new = np.arange(0, len(x) / sr, 1.0 / rate)
+        x = np.interp(t_new, np.arange(len(x)) / sr, x)      # linear resample (fine for a scream)
+    peak = float(np.max(np.abs(x))) or 1.0
+    x = x / peak * 0.95                                      # normalise so every clip is equally loud
+    pcm = (x * 32767).astype("<i2").tobytes()
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(dst), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(pcm)
+    print(f"{src.name}: {ch}ch {sr} Hz {width * 8}-bit {n / sr:.2f}s -> {dst} ({dst.stat().st_size // 1024} KB)")
+
+
+def convert_sounds(files: list[str], out_dir: Path) -> list[Path]:
+    out = []
+    for f in files:
+        src = Path(f)
+        if not src.exists():
+            raise SystemExit(f"{src} not found")
+        dst = out_dir / (src.stem.replace(" ", "_").replace("#", "sharp") + ".wav")
+        convert_wav(src, dst)
+        out.append(dst)
+    return out
+
+
+def upload_sounds(port: str, files: list[Path]) -> None:
+    args = [PY, "-m", "mpremote", "connect", port, "mkdir", ":sounds", "+"]
+    for f in files:
+        args += ["cp", str(f), f":sounds/{f.name}", "+"]
+    args += ["ls", ":sounds"]
+    try:
+        run(*args)
+    except subprocess.CalledProcessError:
+        # mkdir fails when the folder already exists; retry without it
+        args = [PY, "-m", "mpremote", "connect", port]
+        for f in files:
+            args += ["cp", str(f), f":sounds/{f.name}", "+"]
+        args += ["ls", ":sounds"]
+        run(*args)
+    print("sounds uploaded to /sounds on the board; main.py picks one at random per scare")
+
+
 def monitor(port: str) -> None:
     run(PY, "-m", "mpremote", "connect", port, "repl")
 
@@ -87,14 +157,23 @@ def main() -> None:
     ap.add_argument("--upload", action="store_true", help="copy the .py files and reset")
     ap.add_argument("--monitor", action="store_true", help="open the serial REPL")
     ap.add_argument("--download-only", action="store_true", help="just fetch the firmware file")
+    ap.add_argument("--sounds", nargs="+", metavar="WAV", default=None,
+                    help="WAV files to convert (16 kHz mono 16-bit) and copy to /sounds/ on the board")
+    ap.add_argument("--convert-only", metavar="DIR", default=None,
+                    help="with --sounds: write the converted files to DIR (for the TF card) and do not touch the board")
     args = ap.parse_args()
 
     if args.download_only:
         download_firmware()
         return
-    if not (args.flash or args.upload or args.monitor):
-        ap.error("nothing to do: pass --flash, --upload and/or --monitor")
+    if args.sounds and args.convert_only:
+        convert_sounds(args.sounds, Path(args.convert_only))
+        return
+    if not (args.flash or args.upload or args.monitor or args.sounds):
+        ap.error("nothing to do: pass --flash, --upload, --sounds and/or --monitor")
     port = find_port(args.port)
+    if args.sounds:
+        upload_sounds(port, convert_sounds(args.sounds, HERE / "firmware" / "sounds"))
     if args.flash:
         flash(port, args.baud)
         if args.upload:

@@ -69,11 +69,17 @@ Everything runs from the repo root with the project venv (`esptool` and `mpremot
    ```powershell
    .venv\Scripts\python esp32p4\deploy.py --monitor
    ```
-4. **Scream on the TF card.** Convert to 16-bit mono WAV and copy it to the card root with a card
-   reader, then insert the card in the kit:
+4. **Sound files.** Convert and copy over USB onto the board's flash in one go (no ffmpeg needed;
+   any PCM WAV in, 16 kHz mono 16-bit out, loudness normalised). Several files are allowed and
+   `main.py` picks one at random per scare, like the Pi's `sound.py`:
    ```powershell
-   ffmpeg -i "murder-scream-loud_C#_major.wav" -ac 1 -ar 16000 -sample_fmt s16 scream16k.wav
+   .venv\Scripts\python esp32p4\deploy.py --sounds "murder-scream-loud_C#_major.wav"
+   .venv\Scripts\python esp32p4\deploy.py --sounds scream1.wav scream2.wav
    ```
+   They land in `/sounds/` on the board (the 0.66 s scream is 20 KB; the flash has megabytes
+   free). Press Ctrl-C in the monitor first if `main.py` is running. Alternative without USB:
+   `--convert-only some_folder`, then copy `some_folder\*.wav` into a `sounds` folder on the TF
+   card with a card reader; `main.py` looks in `/sd/sounds` first, then `/sounds`.
 
 Thonny works too (interpreter "MicroPython (ESP32)", the same COM port): open each file and
 "Save as... > MicroPython device". The firmware link and 0x2000 address come from DFRobot's
