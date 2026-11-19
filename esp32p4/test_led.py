@@ -28,7 +28,7 @@ LED_PIN = 3          # on-board LED of the FireBeetle 2 ESP32-P4 (main.py: LED_P
                      # a free GPIO (e.g. 10, 11, 13, 20-23): NOT 14-19, those are the Wi-Fi module's SDIO lines
                      # and are held high by the board, so an LED there is always on.
 LED_ACTIVE_LOW = False   # set True if phase 1 reports "LED should be OFF" while it is lit (LED wired to 3.3 V)
-PIR_PIN = 5          # PIR OUT (main.py: PIR_PIN)
+PIR_PIN = 20          # PIR OUT (main.py: PIR_PIN)
 PIR_PULL = Pin.PULL_DOWN   # PIR modules drive the line both ways; set to None if yours is open-collector
 
 led_pin = Pin(LED_PIN, Pin.OUT)
