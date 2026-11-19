@@ -3,7 +3,7 @@
 Run it on the board without touching main.py:
     python esp32p4/deploy.py --run esp32p4/test_led.py        (Ctrl-C to stop)
 
-Phase 1: blinks the LED 5 times (proves LED_PIN is right).
+Phase 1: LED off 3 s / on 3 s, twice, announcing each state (proves LED_PIN and its polarity).
 Phase 2: LED follows the PIR and the console shows the raw pin value with timing, so a sensor that
          is stuck high is easy to tell from one that is reporting real motion:
              t=  12.5s  pir=1  (high for 12.5s)   <- printed every 0.5 s while the value is 1,
@@ -24,25 +24,37 @@ import time
 
 from machine import Pin
 
-LED_PIN = 3          # on-board LED of the FireBeetle 2 ESP32-P4 (main.py: LED_PIN)
-PIR_PIN = 4          # PIR OUT (main.py: PIR_PIN)
+LED_PIN = 3          # on-board LED of the FireBeetle 2 ESP32-P4 (main.py: LED_PIN). For an external LED use
+                     # a free GPIO (e.g. 10, 11, 13, 20-23): NOT 14-19, those are the Wi-Fi module's SDIO lines
+                     # and are held high by the board, so an LED there is always on.
+LED_ACTIVE_LOW = False   # set True if phase 1 reports "LED should be OFF" while it is lit (LED wired to 3.3 V)
+PIR_PIN = 5          # PIR OUT (main.py: PIR_PIN)
 PIR_PULL = Pin.PULL_DOWN   # PIR modules drive the line both ways; set to None if yours is open-collector
-BLINKS = 5
 
-led = Pin(LED_PIN, Pin.OUT, value=0)
+led_pin = Pin(LED_PIN, Pin.OUT)
 pir = Pin(PIR_PIN, Pin.IN, PIR_PULL)
 
-print("phase 1: blinking LED on GPIO %d %d times" % (LED_PIN, BLINKS))
-for i in range(BLINKS):
-    led.value(1)
-    time.sleep_ms(300)
-    led.value(0)
-    time.sleep_ms(300)
+
+def led(on):
+    led_pin.value((not on) if LED_ACTIVE_LOW else bool(on))
+
+
+print("phase 1: polarity check on GPIO %d (LED_ACTIVE_LOW=%s). Watch the LED:" % (LED_PIN, LED_ACTIVE_LOW))
+for _ in range(2):
+    led(False)
+    print("   LED should be OFF for 3 s")
+    time.sleep(3)
+    led(True)
+    print("   LED should be ON for 3 s")
+    time.sleep(3)
+led(False)
+print("   if it was the other way round, set LED_ACTIVE_LOW = True (here and in main.py)")
+print("   if it never changed, the LED is on a pin the board drives itself (e.g. GPIO 14-19) or not on GPIO %d" % LED_PIN)
 
 print("phase 2: LED follows PIR on GPIO %d (Ctrl-C to stop). Remember the 30-60 s warm-up." % PIR_PIN)
 t0 = time.ticks_ms()
 last = pir.value()
-led.value(last)
+led(last)
 t_change = t0
 t_report = t0
 print("t=%6.1fs  pir=%d  (initial)" % (0.0, last))
@@ -50,7 +62,7 @@ while True:
     now = time.ticks_ms()
     v = pir.value()
     if v != last:
-        led.value(v)
+        led(v)
         print("t=%6.1fs  pir=%d  (changed after %.1fs)  LED %s"
               % (time.ticks_diff(now, t0) / 1000, v, time.ticks_diff(now, t_change) / 1000, "on" if v else "off"))
         last = v
