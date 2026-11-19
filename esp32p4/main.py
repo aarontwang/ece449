@@ -28,7 +28,8 @@ from servo import Servo
 from sound import play_wav
 
 # ------------------------------------------------------------------ pins (check expansion board labels)
-PIR_PIN = 4          # PIR OUT (3.3 V logic). Avoid GPIO 9/12/14-17 (Wi-Fi + mic), 39-44 (TF card)
+PIR_PIN = 5          # PIR OUT (3.3 V logic). NOT GPIO 4: it is the JTAG MTMS pad with a default pull-up and
+                     # reads a constant 1. Also avoid 9/12/14-19 (Wi-Fi + mic), 39-45 (TF card), 24/25 (USB).
 LED_PIN = 3          # on-board LED on the FireBeetle 2 ESP32-P4
 SERVO_PIN = 5        # servo signal (servo power from 5 V, common GND)
 # I2S amplifier pins live in sound.py

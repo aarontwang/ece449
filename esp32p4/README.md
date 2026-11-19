@@ -32,7 +32,8 @@ test_rules.py laptop test of rules/imgutil, using a COCO yolov8s as a stand-in f
 
 - Kit: ESP32-P4 (32 MB PSRAM, 16 MB flash), ESP32-C6 for Wi-Fi, MIPI-CSI camera (the kit's
   SEN0173 5 MP Raspberry Pi camera), TF card slot, PDM microphone. No speaker output.
-- PIR sensor: VCC 5 V (or 3.3 V, depends on the module), GND, OUT -> **GPIO 4** (`PIR_PIN`).
+- PIR sensor: VCC 5 V (or 3.3 V, depends on the module), GND, OUT -> **GPIO 5** (`PIR_PIN`). Not GPIO 4:
+  GPIO 2-5 are the ESP32-P4 JTAG pads and GPIO 4 (MTMS) has a default pull-up, so it reads 1 constantly.
 - Servo: 5 V, GND, signal -> **GPIO 5** (`SERVO_PIN`). Power the servo from 5 V, not from a 3.3 V pin.
 - I2S amplifier (MAX98357A): VIN 3V3, GND, BCLK -> **GPIO 20**, LRC -> **GPIO 21**, DIN -> **GPIO 22**
   (`sound.py`), speaker on the amp output.
