@@ -1,7 +1,7 @@
 """Play a WAV file through an I2S amplifier (e.g. MAX98357A) with machine.I2S.
 
 The FireBeetle 2 ESP32-P4 kit has a PDM microphone but no documented speaker output, so the
-scream needs a small I2S amp board: VIN->3V3, GND->GND, BCLK->SCK_PIN, LRC->WS_PIN, DIN->SD_PIN,
+scream needs a small I2S amp board: VIN->3V3, GND->GND, BCLK->GPIO 21, LRC->GPIO 22, DIN->GPIO 23,
 speaker on the amp's output. The WAV must be PCM 16-bit; mono or stereo, 8-48 kHz. Convert with:
     ffmpeg -i scream.wav -ac 1 -ar 16000 -sample_fmt s16 scream16k.wav
 """
@@ -9,9 +9,9 @@ import struct
 from machine import I2S, Pin
 
 I2S_ID = 1          # I2S0 is used by the microphone example (PDM_RX)
-SCK_PIN = 20        # BCLK  (check these against the IO expansion board labels)
-WS_PIN = 21         # LRCLK
-SD_PIN = 22         # DIN of the amplifier
+SCK_PIN = 21        # BCLK  (check these against the IO expansion board labels; 20 is the PIR)
+WS_PIN = 22         # LRCLK
+SD_PIN = 23         # DIN of the amplifier
 
 CHUNK = 4096
 

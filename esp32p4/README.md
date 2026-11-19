@@ -32,13 +32,15 @@ test_rules.py laptop test of rules/imgutil, using a COCO yolov8s as a stand-in f
 
 - Kit: ESP32-P4 (32 MB PSRAM, 16 MB flash), ESP32-C6 for Wi-Fi, MIPI-CSI camera (the kit's
   SEN0173 5 MP Raspberry Pi camera), TF card slot, PDM microphone. No speaker output.
-- PIR sensor: VCC 5 V (or 3.3 V, depends on the module), GND, OUT -> **GPIO 5** (`PIR_PIN`). Not GPIO 4:
+- PIR sensor: VCC 5 V (or 3.3 V, depends on the module), GND, OUT -> **GPIO 20** (`PIR_PIN`). Not GPIO 4:
   GPIO 2-5 are the ESP32-P4 JTAG pads and GPIO 4 (MTMS) has a default pull-up, so it reads 1 constantly.
-- Servo: 5 V, GND, signal -> **GPIO 5** (`SERVO_PIN`). Power the servo from 5 V, not from a 3.3 V pin.
-- I2S amplifier (MAX98357A): VIN 3V3, GND, BCLK -> **GPIO 20**, LRC -> **GPIO 21**, DIN -> **GPIO 22**
+- Servo: 5 V, GND, signal -> **GPIO 10** (`SERVO_PIN`). Power the servo from 5 V, not from a 3.3 V pin.
+- I2S amplifier (MAX98357A): VIN 3V3, GND, BCLK -> **GPIO 21**, LRC -> **GPIO 22**, DIN -> **GPIO 23**
   (`sound.py`), speaker on the amp output.
-- TF card: FAT32, holds the WAV and the saved photos. Mounted at `/sd` using the pins from the
-  DFRobot examples (CLK 43, CMD 44, D0-D3 39-42).
+- TF card (optional): FAT32, mounted at `/sd` with the pins from the DFRobot examples (CLK 43, CMD 44,
+  D0-D3 39-42). Photos go to `/sd/images` and sounds are read from `/sd/sounds`. Without a card the
+  photos go to `/images` on the board's flash (newest 20 kept) and sounds come from `/sounds`,
+  which `deploy.py --sounds` fills.
 - On-board LED is GPIO 3.
 
 Pins marked as mine are free choices; **check them against the IO expansion board silkscreen** and

@@ -28,11 +28,11 @@ from servo import Servo
 from sound import play_wav
 
 # ------------------------------------------------------------------ pins (check expansion board labels)
-PIR_PIN = 5          # PIR OUT (3.3 V logic). NOT GPIO 4: it is the JTAG MTMS pad with a default pull-up and
+PIR_PIN = 20          # PIR OUT (3.3 V logic). NOT GPIO 4: it is the JTAG MTMS pad with a default pull-up and
                      # reads a constant 1. Also avoid 9/12/14-19 (Wi-Fi + mic), 39-45 (TF card), 24/25 (USB).
 LED_PIN = 3          # on-board LED on the FireBeetle 2 ESP32-P4
-SERVO_PIN = 5        # servo signal (servo power from 5 V, common GND)
-# I2S amplifier pins live in sound.py
+SERVO_PIN = 10       # servo signal (servo power from 5 V, common GND)
+# I2S amplifier pins (21/22/23) live in sound.py
 
 # ------------------------------------------------------------------ behaviour (same as the Pi script)
 HUMAN_THRESHOLD = 0.5    # min person-box score to count as a human present -> stay quiet
@@ -42,7 +42,10 @@ N_SOUNDS = 3
 SOUND_DIRS = ("/sd/sounds", "/sounds")   # 16-bit WAVs; TF card folder first, then the board flash
                                          # (filled by: python esp32p4/deploy.py --sounds <wav files>)
 COOLDOWN_S = 5
-SAVE_DIR = "/sd/images"
+SAVE_DIR_SD = "/sd/images"      # used when a TF card is present
+SAVE_DIR_FLASH = "/images"      # fallback on the board's own flash ...
+MAX_FLASH_IMAGES = 20            # ... keeping only the newest N (a 640x480 JPEG is ~60-100 KB)
+MIN_FREE_KB = 300                # stop saving to flash below this much free space
 
 # ------------------------------------------------------------------ setup
 pir = Pin(PIR_PIN, Pin.IN, Pin.PULL_DOWN)
@@ -50,8 +53,15 @@ led = Pin(LED_PIN, Pin.OUT, value=0)
 servo = Servo(SERVO_PIN)
 servo.detach()
 
-sd = SDCard(slot=0, width=4, sck=43, cmd=44, data=(39, 40, 41, 42))
-os.mount(sd, "/sd")
+# TF card is optional: without one, photos go to the flash and sounds come from /sounds
+try:
+    sd = SDCard(slot=0, width=4, sck=43, cmd=44, data=(39, 40, 41, 42))
+    os.mount(sd, "/sd")
+    SAVE_DIR = SAVE_DIR_SD
+    print("TF card mounted at /sd")
+except Exception as e:
+    SAVE_DIR = SAVE_DIR_FLASH
+    print("no TF card (%s); saving up to %d photos in %s on the flash" % (e, MAX_FLASH_IMAGES, SAVE_DIR))
 try:
     os.mkdir(SAVE_DIR)
 except OSError:
@@ -115,7 +125,23 @@ def scare():
         servo.detach()
 
 
+def free_kb(path):
+    st = os.statvfs(path)
+    return st[0] * st[3] // 1024
+
+
+def prune_flash_images():
+    """Keep only the newest MAX_FLASH_IMAGES-1 files so the next save fits (names sort by time)."""
+    names = sorted(f for f in os.listdir(SAVE_DIR) if f.endswith(".jpg"))
+    for f in names[: max(0, len(names) - (MAX_FLASH_IMAGES - 1))]:
+        os.remove(SAVE_DIR + "/" + f)
+
+
 def save_annotated(framebuffer, results, label, person, plush):
+    if SAVE_DIR == SAVE_DIR_FLASH:
+        prune_flash_images()
+        if free_kb("/") < MIN_FREE_KB:
+            return "(skipped: only %d KB free on flash)" % free_kb("/")
     for r in results:
         color = (0, 0, 255) if r["category"] == rules.PERSON else (255, 0, 0)
         x1, y1, x2, y2 = r["box"]
