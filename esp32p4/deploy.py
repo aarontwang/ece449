@@ -6,6 +6,7 @@ Run from the repo root with the project venv (esptool + mpremote are installed i
     python esp32p4/deploy.py --upload           # copy rules/imgutil/servo/sound/main.py to the board
     python esp32p4/deploy.py --flash --upload   # both
     python esp32p4/deploy.py --monitor          # serial console (Ctrl-] to quit), Ctrl-C stops main.py
+    python esp32p4/deploy.py --run esp32p4/test_led.py   # run a script on the board without installing it
     python esp32p4/deploy.py --upload --port COM7
     python esp32p4/deploy.py --sounds           # upload the converted clips in esp32p4/sounds/ to /sounds/ on the board
     python esp32p4/deploy.py --sounds "murder-scream-loud_C#_major.wav" other.wav
@@ -150,6 +151,11 @@ def monitor(port: str) -> None:
     run(PY, "-m", "mpremote", "connect", port, "repl")
 
 
+def run_script(port: str, script: str) -> None:
+    """Execute a local .py on the board (interrupts a running main.py first); output streams here."""
+    run(PY, "-m", "mpremote", "connect", port, "run", script)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", default=None, help="serial port, e.g. COM7 (auto if only one)")
@@ -157,6 +163,8 @@ def main() -> None:
     ap.add_argument("--flash", action="store_true", help="erase and write the MicroPython firmware")
     ap.add_argument("--upload", action="store_true", help="copy the .py files and reset")
     ap.add_argument("--monitor", action="store_true", help="open the serial REPL")
+    ap.add_argument("--run", metavar="SCRIPT", default=None,
+                    help="run a local script on the board (e.g. esp32p4/test_led.py); Ctrl-C stops it")
     ap.add_argument("--download-only", action="store_true", help="just fetch the firmware file")
     ap.add_argument("--sounds", nargs="*", metavar="WAV", default=None,
                     help="WAV files to convert (16 kHz mono 16-bit) and copy to /sounds/ on the board; "
@@ -176,8 +184,8 @@ def main() -> None:
     if args.sounds and args.convert_only:
         convert_sounds(args.sounds, Path(args.convert_only))
         return
-    if not (args.flash or args.upload or args.monitor or args.sounds):
-        ap.error("nothing to do: pass --flash, --upload, --sounds and/or --monitor")
+    if not (args.flash or args.upload or args.monitor or args.sounds or args.run):
+        ap.error("nothing to do: pass --flash, --upload, --sounds, --run and/or --monitor")
     port = find_port(args.port)
     if args.sounds:
         upload_sounds(port, convert_sounds(args.sounds, HERE / "firmware" / "sounds"))
@@ -188,6 +196,8 @@ def main() -> None:
             time.sleep(10)
     if args.upload:
         upload(port)
+    if args.run:
+        run_script(port, args.run)
     if args.monitor:
         monitor(port)
 

@@ -86,6 +86,16 @@ Thonny works too (interpreter "MicroPython (ESP32)", the same COM port): open ea
 "Save as... > MicroPython device". The firmware link and 0x2000 address come from DFRobot's
 tutorial: https://wiki.dfrobot.com/tutorial/22586.
 
+## Hardware smoke test (LED + PIR only)
+
+Before trusting the whole loop, check the wiring with a script that touches nothing but the LED
+and the PIR: it blinks the LED five times, then lights it whenever the PIR reports motion.
+```powershell
+.venv\Scripts\python esp32p4\deploy.py --run esp32p4	est_led.py     # Ctrl-C to stop
+```
+`--run` executes the file on the board without installing it, so `main.py` is untouched and
+starts again on the next reset.
+
 ## Tuning
 
 - `ANIMAL_THRESHOLD` (0.3) and `HUMAN_THRESHOLD` (0.5) in `main.py`. The board's YOLO11n is
