@@ -11,6 +11,10 @@ Model: the firmware's built-in YOLO11n COCO detector (80 classes). Your custom r
 groundhog model cannot be loaded into it, so "stuffed animal" = COCO class 77 "teddy bear", and
 "human" = class 0 "person". On the laptop a COCO yolov8s found a teddy bear >= 0.3 in 58/58 of the
 indoor photos; the on-board YOLO11n is smaller, so expect to tune ANIMAL_THRESHOLD after a few runs.
+
+The camera is released in a finally block: the ESP32-P4 has one CSI controller and a soft reset does
+not free it, so without camera.deinit() any later camera.init() (e.g. mpremote run test_capture.py)
+fails with "CSI init failed" until the board is hard-reset.
 """
 import gc
 import os
@@ -67,17 +71,11 @@ try:
 except OSError:
     pass  # exists
 
-camera.init()
-time.sleep(2)                       # sensor auto-exposure settles
-probe = camera.capture()
-WIDTH, HEIGHT = jpeg_dimensions(probe)
-print("camera frame %dx%d" % (WIDTH, HEIGHT))
-del probe
-
-decoder = Decoder()
-encoder = Encoder(width=WIDTH, height=HEIGHT, pixel_format="RGB888")
-detector = CocoDetector(width=WIDTH, height=HEIGHT)
 rtc = RTC()
+
+# Set once the camera is up (see the try block at the bottom); the functions below read them at call time.
+WIDTH = HEIGHT = 0
+decoder = encoder = detector = None
 
 
 def find_sounds():
@@ -152,38 +150,58 @@ def save_annotated(framebuffer, results, label, person, plush):
     return name
 
 
-print("wait 5s")
-time.sleep(5)
-print("ready")
+# ------------------------------------------------------------------ camera + main loop
+# Everything from camera.init() on is inside try/finally so that Ctrl-C (mpremote) or any error
+# releases the CSI controller.
+camera.init()
+try:
+    time.sleep(2)                       # sensor auto-exposure settles
+    probe = camera.capture()
+    WIDTH, HEIGHT = jpeg_dimensions(probe)
+    print("camera frame %dx%d" % (WIDTH, HEIGHT))
+    del probe
 
-while True:
-    wait_for(pir, 1)
-    print("motion")
-    led.value(1)
+    decoder = Decoder()
+    encoder = Encoder(width=WIDTH, height=HEIGHT, pixel_format="RGB888")
+    detector = CocoDetector(width=WIDTH, height=HEIGHT)
 
-    t0 = time.ticks_ms()
-    img = camera.capture()
-    framebuffer = bytearray(decoder.decode(img))
-    del img
-    results = detector.run(framebuffer)
-    label, person, plush = rules.decide(results, WIDTH, HEIGHT, HUMAN_THRESHOLD, MIN_AREA, ANIMAL_THRESHOLD)
-    print("%s  (person %.2f, plush %.2f, %d boxes, %d ms)"
-          % (label, person, plush, len(results), time.ticks_diff(time.ticks_ms(), t0)))
+    print("wait 5s")
+    time.sleep(5)
+    print("ready")
 
-    if label == "stuffed_animal":
-        print("Kachow")
-        scare()
-    else:
-        print("staying quiet")
+    while True:
+        wait_for(pir, 1)
+        print("motion")
+        led.value(1)
 
-    try:
-        print("saved", save_annotated(framebuffer, results, label, person, plush))
-    except Exception as e:
-        print("save failed:", e)
-    del framebuffer, results
-    gc.collect()
+        t0 = time.ticks_ms()
+        img = camera.capture()
+        framebuffer = bytearray(decoder.decode(img))
+        del img
+        results = detector.run(framebuffer)
+        label, person, plush = rules.decide(results, WIDTH, HEIGHT, HUMAN_THRESHOLD, MIN_AREA, ANIMAL_THRESHOLD)
+        print("%s  (person %.2f, plush %.2f, %d boxes, %d ms)"
+              % (label, person, plush, len(results), time.ticks_diff(time.ticks_ms(), t0)))
 
-    time.sleep(COOLDOWN_S)           # ignore the PIR for a while after a trigger
-    wait_for(pir, 0)
+        if label == "stuffed_animal":
+            print("Kachow")
+            scare()
+        else:
+            print("staying quiet")
+
+        try:
+            print("saved", save_annotated(framebuffer, results, label, person, plush))
+        except Exception as e:
+            print("save failed:", e)
+        del framebuffer, results
+        gc.collect()
+
+        time.sleep(COOLDOWN_S)           # ignore the PIR for a while after a trigger
+        wait_for(pir, 0)
+        led.value(0)
+        print("motion stopped")
+finally:
+    camera.deinit()
     led.value(0)
-    print("motion stopped")
+    servo.detach()
+    print("camera released")

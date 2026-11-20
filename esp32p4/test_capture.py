@@ -5,11 +5,15 @@
 """
 import camera, time, jpeg
 
-camera.init()
-time.sleep(5)            # let exposure settle
-img = camera.capture()   # returns image data as bytes
-camera.deinit()
+import esp
+esp.osdebug(0, esp.LOG_DEBUG)
 
-with open("capture.jpg", "wb") as f:
-    f.write(img)
-print("saved capture.jpg (%d bytes)" % len(img))
+camera.init()
+try:
+    time.sleep(2)
+    img = camera.capture()
+    with open("capture.jpg", "wb") as f:
+        f.write(img)
+    print("saved", len(img), "bytes")
+finally:
+    camera.deinit()

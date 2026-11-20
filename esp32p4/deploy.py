@@ -151,9 +151,22 @@ def monitor(port: str) -> None:
     run(PY, "-m", "mpremote", "connect", port, "repl")
 
 
+RELEASE_CAMERA = """
+try:
+    import camera
+    camera.deinit()
+    print('camera released')
+except Exception as e:
+    print('camera.deinit():', e)
+"""
+
+
 def run_script(port: str, script: str) -> None:
-    """Execute a local .py on the board (interrupts a running main.py first); output streams here."""
-    run(PY, "-m", "mpremote", "connect", port, "run", script)
+    """Execute a local .py on the board; output streams here.
+
+    mpremote interrupts a running main.py first, but that leaves the camera driver (and its I2C port)
+    claimed, so every later camera.init() fails with 'CSI init failed'. Release it first."""
+    run(PY, "-m", "mpremote", "connect", port, "exec", RELEASE_CAMERA, "+", "run", script)
 
 
 def main() -> None:

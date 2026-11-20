@@ -89,6 +89,15 @@ Thonny works too (interpreter "MicroPython (ESP32)", the same COM port): open ea
 "Save as... > MicroPython device". The firmware link and 0x2000 address come from DFRobot's
 tutorial: https://wiki.dfrobot.com/tutorial/22586.
 
+## The camera is held by main.py
+
+`main.py` starts at boot and calls `camera.init()`. If another script then calls `camera.init()`
+it fails with `RuntimeError: CSI init failed`, and even an I2C scan of the camera bus comes back
+empty, because the running driver owns the CSI controller and the I2C port. Two safeguards:
+`main.py` releases the camera in a `finally` block when interrupted (Ctrl-C from `--monitor` or
+`--run`), and `deploy.py --run` executes `camera.deinit()` on the board before running anything.
+A plain `mpremote run` does neither; use `deploy.py --run`.
+
 ## Hardware smoke test (LED + PIR only)
 
 Before trusting the whole loop, check the wiring with a script that touches nothing but the LED
