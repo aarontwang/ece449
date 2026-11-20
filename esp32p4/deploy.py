@@ -3,11 +3,17 @@
 Run from the repo root with the project venv (esptool + mpremote are installed in it):
 
     python esp32p4/deploy.py --flash            # once: download firmware, erase, write at 0x2000
-    python esp32p4/deploy.py --upload           # copy rules/imgutil/servo/sound/main.py to the board
+    python esp32p4/deploy.py --upload           # copy app.py + main.py stub + modules to the board
     python esp32p4/deploy.py --flash --upload   # both
-    python esp32p4/deploy.py --monitor          # serial console (Ctrl-] to quit), Ctrl-C stops main.py
-    python esp32p4/deploy.py --run esp32p4/test_led.py   # run a script on the board without installing it
+    python esp32p4/deploy.py --monitor          # serial console (Ctrl-] to quit), Ctrl-C stops the app
+    python esp32p4/deploy.py --run esp32p4/test_led.py   # dev flag + hard reset, then run the script
+    python esp32p4/deploy.py --dev              # board boots idle (app.py not started) until --standalone
+    python esp32p4/deploy.py --standalone       # app.py runs at boot again (normal operation)
     python esp32p4/deploy.py --upload --port COM7
+
+Only the FIRST camera.init() after a hard reset works on this firmware (later ones give black
+frames), so --run always creates the `dev` flag and hard-resets first, and the app is started by
+the main.py stub only when the flag is absent.
     python esp32p4/deploy.py --sounds           # upload the converted clips in esp32p4/sounds/ to /sounds/ on the board
     python esp32p4/deploy.py --sounds "murder-scream-loud_C#_major.wav" other.wav
                                                 # convert other WAVs to 16 kHz mono 16-bit and upload them
@@ -30,7 +36,9 @@ HERE = Path(__file__).resolve().parent
 FIRMWARE_URL = "https://dfimg.dfrobot.com/62d52567aa9508d63a4247a1/wikien/a1423113b160fdd6fc83f02ab7528b40.bin"
 FIRMWARE = HERE / "firmware" / "dfrobot_esp32p4_micropython.bin"   # gitignored, ~8 MB
 FLASH_ADDR = "0x2000"            # DFRobot's P4 build; 0x0 would brick the boot flow
-BOARD_FILES = ["rules.py", "imgutil.py", "servo.py", "sound.py", "main.py"]   # sounds go via --sounds
+BOARD_FILES = ["rules.py", "imgutil.py", "servo.py", "sound.py", "app.py", "main.py"]   # sounds go via --sounds
+DEV_FLAG = "dev"                 # file on the board's root: present -> main.py does not start app.py
+RESET_WAIT_S = 4                 # time for the board to reboot and the COM port to re-enumerate
 PY = sys.executable
 
 
@@ -76,9 +84,31 @@ def upload(port: str) -> None:
     args = [PY, "-m", "mpremote", "connect", port]
     for name in BOARD_FILES:
         args += ["cp", str(HERE / name), f":{name}", "+"]
-    args += ["ls", "+", "reset"]
+    args += ["ls"]
     run(*args)
-    print("uploaded; main.py starts on reset. Use --monitor to watch it.")
+    # leftover from the manual workaround (os.rename('main.py', 'main_off.py')); harmless but confusing
+    subprocess.run([PY, "-m", "mpremote", "connect", port, "rm", ":main_off.py"],
+                   capture_output=True)
+    hard_reset(port)
+    print("uploaded. The app starts at boot unless the dev flag is set (--dev / --standalone to switch).")
+
+
+def hard_reset(port: str) -> None:
+    """machine.reset() via mpremote, then wait for the USB port to come back."""
+    run(PY, "-m", "mpremote", "connect", port, "reset")
+    import time
+
+    time.sleep(RESET_WAIT_S)
+
+
+def set_dev_flag(port: str, on: bool) -> None:
+    """Create or remove the `dev` file that tells main.py not to start app.py, then hard-reset."""
+    if on:
+        run(PY, "-m", "mpremote", "connect", port, "touch", f":{DEV_FLAG}")
+    else:
+        subprocess.run([PY, "-m", "mpremote", "connect", port, "rm", f":{DEV_FLAG}"], capture_output=True)
+    hard_reset(port)
+    print("dev flag %s: the board now boots %s" % ("set" if on else "cleared", "idle" if on else "into app.py"))
 
 
 def convert_wav(src: Path, dst: Path, rate: int = 16000) -> None:
@@ -151,22 +181,14 @@ def monitor(port: str) -> None:
     run(PY, "-m", "mpremote", "connect", port, "repl")
 
 
-RELEASE_CAMERA = """
-try:
-    import camera
-    camera.deinit()
-    print('camera released')
-except Exception as e:
-    print('camera.deinit():', e)
-"""
-
-
 def run_script(port: str, script: str) -> None:
     """Execute a local .py on the board; output streams here.
 
-    mpremote interrupts a running main.py first, but that leaves the camera driver (and its I2C port)
-    claimed, so every later camera.init() fails with 'CSI init failed'. Release it first."""
-    run(PY, "-m", "mpremote", "connect", port, "exec", RELEASE_CAMERA, "+", "run", script)
+    Only the first camera.init() after a hard reset delivers frames on this firmware, so: set the
+    dev flag (main.py then leaves the camera alone), hard-reset, and run the script on the fresh boot.
+    The flag stays set afterwards; --standalone puts the app back in charge."""
+    set_dev_flag(port, True)
+    run(PY, "-m", "mpremote", "connect", port, "run", script)
 
 
 def main() -> None:
@@ -177,7 +199,9 @@ def main() -> None:
     ap.add_argument("--upload", action="store_true", help="copy the .py files and reset")
     ap.add_argument("--monitor", action="store_true", help="open the serial REPL")
     ap.add_argument("--run", metavar="SCRIPT", default=None,
-                    help="run a local script on the board (e.g. esp32p4/test_led.py); Ctrl-C stops it")
+                    help="set the dev flag, hard-reset, then run a local script on the board; Ctrl-C stops it")
+    ap.add_argument("--dev", action="store_true", help="create the dev flag and reset: board boots idle")
+    ap.add_argument("--standalone", action="store_true", help="remove the dev flag and reset: app.py runs at boot")
     ap.add_argument("--download-only", action="store_true", help="just fetch the firmware file")
     ap.add_argument("--sounds", nargs="*", metavar="WAV", default=None,
                     help="WAV files to convert (16 kHz mono 16-bit) and copy to /sounds/ on the board; "
@@ -197,8 +221,10 @@ def main() -> None:
     if args.sounds and args.convert_only:
         convert_sounds(args.sounds, Path(args.convert_only))
         return
-    if not (args.flash or args.upload or args.monitor or args.sounds or args.run):
-        ap.error("nothing to do: pass --flash, --upload, --sounds, --run and/or --monitor")
+    if args.dev and args.standalone:
+        ap.error("--dev and --standalone are mutually exclusive")
+    if not (args.flash or args.upload or args.monitor or args.sounds or args.run or args.dev or args.standalone):
+        ap.error("nothing to do: pass --flash, --upload, --sounds, --run, --dev, --standalone and/or --monitor")
     port = find_port(args.port)
     if args.sounds:
         upload_sounds(port, convert_sounds(args.sounds, HERE / "firmware" / "sounds"))
@@ -209,6 +235,10 @@ def main() -> None:
             time.sleep(10)
     if args.upload:
         upload(port)
+    if args.dev:
+        set_dev_flag(port, True)
+    if args.standalone:
+        set_dev_flag(port, False)
     if args.run:
         run_script(port, args.run)
     if args.monitor:

@@ -20,7 +20,8 @@ human is present -> quiet. Otherwise a `teddy bear` box >= 0.3 -> scare. Otherwi
 ## Files
 
 ```text
-main.py       the loop: PIR -> capture -> decode -> CocoDetector -> decide -> scare -> save
+app.py        the loop: PIR -> capture -> decode -> CocoDetector -> decide -> scare -> save
+main.py       boot stub: imports app unless the `dev` flag file exists on the board
 rules.py      decide(results, w, h, ...) on espdl-style dicts {"box","category","score"}
 imgutil.py    jpeg_dimensions() (camera frame size from the JPEG header), draw_rectangle()
 servo.py      Servo on a PWM pin; start_sweep()/stop() driven by machine.Timer
@@ -61,8 +62,8 @@ Everything runs from the repo root with the project venv (`esptool` and `mpremot
    ```
    If esptool cannot connect: hold **BOOT**, tap **RST**, release BOOT, run it again. If more than
    one COM port is present, add `--port COM7` (whatever yours is).
-2. **Upload the code.** Copies `rules.py`, `imgutil.py`, `servo.py`, `sound.py` and `main.py` to the
-   board and resets it; `main.py` runs at every boot from then on:
+2. **Upload the code.** Copies the modules, `app.py` and the `main.py` stub to the board and resets
+   it; the app runs at every boot unless the dev flag is set (see below):
    ```powershell
    .venv\Scripts\python esp32p4\deploy.py --upload
    ```
@@ -89,14 +90,20 @@ Thonny works too (interpreter "MicroPython (ESP32)", the same COM port): open ea
 "Save as... > MicroPython device". The firmware link and 0x2000 address come from DFRobot's
 tutorial: https://wiki.dfrobot.com/tutorial/22586.
 
-## The camera is held by main.py
+## One camera.init() per boot (firmware limitation)
 
-`main.py` starts at boot and calls `camera.init()`. If another script then calls `camera.init()`
-it fails with `RuntimeError: CSI init failed`, and even an I2C scan of the camera bus comes back
-empty, because the running driver owns the CSI controller and the I2C port. Two safeguards:
-`main.py` releases the camera in a `finally` block when interrupted (Ctrl-C from `--monitor` or
-`--run`), and `deploy.py --run` executes `camera.deinit()` on the board before running anything.
-A plain `mpremote run` does neither; use `deploy.py --run`.
+On this firmware only the **first** `camera.init()` after a hard reset delivers pictures. A second
+`init()` in the same boot, after `deinit()` or after Ctrl-C interrupted a running script, comes
+back with all-black frames (and while a script still holds the camera, `init()` fails with
+`CSI init failed`). Two consequences, both handled by the tooling:
+
+- The application lives in `app.py`; the board's `main.py` is a stub that imports it at boot
+  **unless a file named `dev` exists** on the board. `deploy.py --dev` creates the flag and resets
+  (board boots idle, for testing); `deploy.py --standalone` removes it and resets (normal operation).
+- `deploy.py --run <script>` always sets the dev flag and hard-resets before running, so the script
+  gets the one working init. A plain `mpremote run` does not; use `deploy.py --run`.
+
+Within one boot `camera.capture()` can be called as often as you like; only `init()` is limited.
 
 ## Hardware smoke test (LED + PIR only)
 
