@@ -1,48 +1,49 @@
-"""Capture several frames over ~12 s and report how bright each one is. No PIR, servo, sound or detector.
+"""Capture several frames and check them WITHOUT decoding on the board: size, JPEG start/end markers,
+and whether consecutive frames differ. Saves them as /frame_N.jpg for inspection on the laptop.
 
     python esp32p4/deploy.py --run esp32p4/test_frames.py
-    python -m mpremote connect COM3 cp :frame_12s.jpg .      # fetch one to look at
+    python -m mpremote connect COM3 cp :frame_1.jpg :frame_2.jpg :frame_3.jpg .
 
-A frame that is ALL zeros (reported as 'max 0') means the sensor delivered no pixel data or the
-lens is completely covered: remove the Arducam lens cap / protective film, point the camera at a
-lit scene, and check the ribbon's data lanes (I2C can work while the MIPI lanes do not).
-A dark-but-noisy frame ('max' > 0, low mean) is just under-exposed and improves with time.
+Reading the output:
+  * all frames 'EOI ok', identical size, and 'same as previous'      -> constant image (lens covered / no data)
+  * sizes vary, 'EOI ok'                                               -> live pictures; decode on the laptop
+  * 'EOI MISSING' or 'JPEG decoding failed: Input data not enough'     -> capture() returned a truncated buffer:
+    the frame is bigger than the firmware's JPEG buffer, or the buffer was overwritten; see the notes in README
 """
 import time
 
 import camera
-from jpeg import Decoder
 
 from imgutil import jpeg_dimensions
 
+N = 4
 camera.init()
-decoder = Decoder()
 try:
-    t0 = time.ticks_ms()
-    for wait_s in (2, 5, 8, 12):
-        while time.ticks_diff(time.ticks_ms(), t0) < wait_s * 1000:
-            camera.capture()             # keep the pipeline flowing so auto-exposure can adapt
-            time.sleep_ms(200)
+    time.sleep(3)                         # let auto-exposure settle; do NOT hammer capture() meanwhile
+    prev = None
+    for k in range(1, N + 1):
         img = camera.capture()
-        w, h = jpeg_dimensions(img)
-        fb = decoder.decode(img)
-        # brightness from a stride sample of the RGB888 buffer (fast enough in MicroPython)
-        n = len(fb)
-        step = max(1, n // 20000)
-        total = mx = 0
-        cnt = 0
-        for i in range(0, n, step):
-            v = fb[i]
-            total += v
-            cnt += 1
-            if v > mx:
-                mx = v
-        name = "/frame_%ds.jpg" % wait_s
+        if not img:
+            print("frame %d: capture() returned nothing" % k)
+            time.sleep(1)
+            continue
+        b = bytes(img)                    # copy out of any driver-owned buffer immediately
+        n = len(b)
+        soi = b[0] == 0xFF and b[1] == 0xD8
+        eoi = b[-2] == 0xFF and b[-1] == 0xD9
+        try:
+            dims = "%dx%d" % jpeg_dimensions(b)
+        except Exception as e:
+            dims = "no SOF (%s)" % e
+        same = "same as previous" if prev is not None and b == prev else "differs"
+        name = "/frame_%d.jpg" % k
         with open(name, "wb") as f:
-            f.write(img)
-        print("t=%2ds  %dx%d  %6d bytes  mean %5.1f  max %3d  -> %s%s"
-              % (wait_s, w, h, len(img), total / cnt, mx, name, "   <- ALL ZERO" if mx == 0 else ""))
-        del fb, img
+            f.write(b)
+        print("frame %d: %6d bytes  %s  SOI %s  EOI %s  %s  -> %s"
+              % (k, n, dims, "ok" if soi else "MISSING", "ok" if eoi else "MISSING", same, name))
+        prev = b
+        del img
+        time.sleep(1)
 finally:
     camera.deinit()
     print("camera released")
