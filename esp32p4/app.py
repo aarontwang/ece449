@@ -184,7 +184,7 @@ try:
         img = camera.capture()
         framebuffer = bytearray(decoder.decode(img))
         del img
-        results = detector.run(framebuffer)
+        results = detector.run(framebuffer) or []   # None when nothing is found
         label, person, plush = rules.decide(results, WIDTH, HEIGHT, HUMAN_THRESHOLD, MIN_AREA, ANIMAL_THRESHOLD)
         print("%s  (person %.2f, plush %.2f, %d boxes, %d ms)"
               % (label, person, plush, len(results), time.ticks_diff(time.ticks_ms(), t0)))

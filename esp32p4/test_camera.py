@@ -41,7 +41,7 @@ t0 = time.ticks_ms()
 det = CocoDetector(width=w, height=h)
 print("detector built in %d ms" % time.ticks_diff(time.ticks_ms(), t0))
 t0 = time.ticks_ms()
-results = det.run(fb)
+results = det.run(fb) or []       # the firmware returns None when nothing is found
 print("detect: %d ms, %d boxes" % (time.ticks_diff(time.ticks_ms(), t0), len(results)))
 for r in results:
     print("  %-12s %.2f  box %s" % (COCO.get(r["category"], "class %d" % r["category"]), r["score"], r["box"]))
