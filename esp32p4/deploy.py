@@ -38,6 +38,7 @@ FIRMWARE = HERE / "firmware" / "dfrobot_esp32p4_micropython.bin"   # gitignored,
 FLASH_ADDR = "0x2000"            # DFRobot's P4 build; 0x0 would brick the boot flow
 BOARD_FILES = ["rules.py", "imgutil.py", "servo.py", "sound.py", "app.py", "main.py"]   # sounds go via --sounds
 DEV_FLAG = "dev"                 # file on the board's root: present -> main.py does not start app.py
+SCARE_FLAG = "scare_always"      # file on the board's root: present -> app.py scares on every trigger
 RESET_WAIT_S = 4                 # time for the board to reboot and the COM port to re-enumerate
 PY = sys.executable
 
@@ -104,6 +105,19 @@ def hard_reset(port: str) -> None:
     import time
 
     time.sleep(RESET_WAIT_S)
+
+
+def set_scare_flag(port: str, on: bool) -> None:
+    """Create or remove the `scare_always` file (app.py then fires on every PIR trigger), clear the dev
+    flag so the app runs at boot, and hard-reset.  Works unplugged from the PC: it is a file on the flash."""
+    if on:
+        run(PY, "-m", "mpremote", "connect", port, "touch", f":{SCARE_FLAG}")
+    else:
+        subprocess.run([PY, "-m", "mpremote", "connect", port, "rm", f":{SCARE_FLAG}"], capture_output=True)
+    subprocess.run([PY, "-m", "mpremote", "connect", port, "rm", f":{DEV_FLAG}"], capture_output=True)
+    hard_reset(port)
+    print("always-scare %s; the board boots into app.py %s"
+          % ("ON" if on else "OFF", "and scares on every trigger" if on else "with normal detection"))
 
 
 def set_dev_flag(port: str, on: bool) -> None:
@@ -207,6 +221,9 @@ def main() -> None:
                     help="set the dev flag, hard-reset, then run a local script on the board; Ctrl-C stops it")
     ap.add_argument("--dev", action="store_true", help="create the dev flag and reset: board boots idle")
     ap.add_argument("--standalone", action="store_true", help="remove the dev flag and reset: app.py runs at boot")
+    ap.add_argument("--always-scare", action="store_true",
+                    help="app.py runs at boot and scares on EVERY trigger (flag file on the flash); survives power cycles")
+    ap.add_argument("--normal", action="store_true", help="remove the always-scare flag: app.py runs at boot with detection")
     ap.add_argument("--download-only", action="store_true", help="just fetch the firmware file")
     ap.add_argument("--sounds", nargs="*", metavar="WAV", default=None,
                     help="WAV files to convert (16 kHz mono 16-bit) and copy to /sounds/ on the board; "
@@ -228,8 +245,11 @@ def main() -> None:
         return
     if args.dev and args.standalone:
         ap.error("--dev and --standalone are mutually exclusive")
-    if not (args.flash or args.upload or args.monitor or args.sounds or args.run or args.dev or args.standalone):
-        ap.error("nothing to do: pass --flash, --upload, --sounds, --run, --dev, --standalone and/or --monitor")
+    if args.always_scare and args.normal:
+        ap.error("--always-scare and --normal are mutually exclusive")
+    if not (args.flash or args.upload or args.monitor or args.sounds or args.run or args.dev or args.standalone
+            or args.always_scare or args.normal):
+        ap.error("nothing to do: pass --flash, --upload, --sounds, --run, --dev, --standalone, --always-scare, --normal and/or --monitor")
     port = find_port(args.port)
     if args.sounds:
         upload_sounds(port, convert_sounds(args.sounds, HERE / "firmware" / "sounds"))
@@ -244,6 +264,10 @@ def main() -> None:
         set_dev_flag(port, True)
     if args.standalone:
         set_dev_flag(port, False)
+    if args.always_scare:
+        set_scare_flag(port, True)
+    if args.normal:
+        set_scare_flag(port, False)
     if args.run:
         run_script(port, args.run)
     if args.monitor:

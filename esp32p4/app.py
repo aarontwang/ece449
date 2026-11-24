@@ -39,8 +39,8 @@ from sound import play_wav
 
 try:                                   # test_always_scare.py injects this before importing app
     from testflags import SCARE_ALWAYS
-except ImportError:
-    SCARE_ALWAYS = False
+except ImportError:                    # ... or a `scare_always` file on the flash (deploy.py --always-scare)
+    SCARE_ALWAYS = "scare_always" in os.listdir("/")
 
 # ------------------------------------------------------------------ pins (check expansion board labels)
 PIR_PIN = 23          # PIR OUT (3.3 V logic). NOT GPIO 4: it is the JTAG MTMS pad with a default pull-up and

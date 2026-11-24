@@ -137,6 +137,9 @@ Light only: `python esp32p4/deploy.py --run esp32p4/test_light.py` blinks the ex
 Everything, scaring on every trigger: `python esp32p4/deploy.py --run esp32p4/test_always_scare.py` runs the
 full app but fires the light / servo / sound on every PIR trigger regardless of the detector's verdict (the
 log and photo names still show the real label). `deploy.py --standalone` afterwards restores normal behaviour.
+To run that mode **unplugged from the PC** (e.g. on a power bank): `deploy.py --always-scare` writes a
+`scare_always` flag file to the flash and resets; the app then scares on every trigger at every boot until
+`deploy.py --normal` removes it. `--run` scripts only run while the laptop is connected.
 
 Servo only: `python esp32p4/deploy.py --run esp32p4/test_servo.py` steps to -90 / 0 / +90, then runs the
 app's Timer-driven background sweep for 8 s, then detaches.
