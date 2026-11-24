@@ -74,19 +74,61 @@ def lights(on):
     light.value(on)
 servo = Servo(SERVO_PIN)         # moved to REST_ANGLE by servo_rest() below, once it is defined
 
-# TF card is optional: without one, photos go to the flash and sounds come from /sounds
+# TF card is optional and hot-swappable: every save re-checks it (see sd_dir()), so a card pulled
+# between runs falls back to the flash and a card inserted later is picked up without a reboot.
+_sd = None                        # SDCard object while a card is mounted at /sd
+
+
+def _sd_unmount():
+    global _sd
+    try:
+        os.umount("/sd")
+    except Exception:
+        pass
+    try:
+        if _sd:
+            _sd.deinit()
+    except Exception:
+        pass
+    _sd = None
+
+
+def sd_dir():
+    """Return SAVE_DIR_SD if a TF card is mounted and readable right now, else SAVE_DIR_FLASH.
+    Mounts a newly inserted card; unmounts one that stopped answering."""
+    global _sd
+    if _sd is not None:
+        try:
+            os.listdir("/sd")             # still there?
+            return SAVE_DIR_SD
+        except Exception:
+            print("TF card gone; saving to the flash")
+            _sd_unmount()
+    try:
+        card = SDCard(slot=0, width=4, sck=43, cmd=44, data=(39, 40, 41, 42))
+        os.mount(card, "/sd")
+        _sd = card
+        try:
+            os.mkdir(SAVE_DIR_SD)
+        except OSError:
+            pass
+        print("TF card mounted at /sd")
+        return SAVE_DIR_SD
+    except Exception as e:
+        try:
+            card.deinit()
+        except Exception:
+            pass
+        return SAVE_DIR_FLASH
+
+
 try:
-    sd = SDCard(slot=0, width=4, sck=43, cmd=44, data=(39, 40, 41, 42))
-    os.mount(sd, "/sd")
-    SAVE_DIR = SAVE_DIR_SD
-    print("TF card mounted at /sd")
-except Exception as e:
-    SAVE_DIR = SAVE_DIR_FLASH
-    print("no TF card (%s); saving up to %d photos in %s on the flash" % (e, MAX_FLASH_IMAGES, SAVE_DIR))
-try:
-    os.mkdir(SAVE_DIR)
+    os.mkdir(SAVE_DIR_FLASH)
 except OSError:
     pass  # exists
+SAVE_DIR = sd_dir()
+if SAVE_DIR == SAVE_DIR_FLASH:
+    print("no TF card; saving up to %d photos in %s on the flash" % (MAX_FLASH_IMAGES, SAVE_DIR))
 
 rtc = RTC()
 
@@ -189,12 +231,14 @@ def scare():
     positions = SWEEPS[_sweep_n % len(SWEEPS)]
     _sweep_n += 1
     print("servo sweep starting toward %+d" % positions[0])
+    sd_dir()                             # (re)mount / drop the TF card before looking for sounds on it
+    sounds = find_sounds() or SOUNDS     # card pulled between runs -> flash copies, if any
     sweep = Sweep(positions)
     try:
-        if not SOUNDS:
+        if not sounds:
             sweep.idle(3000)
         for _ in range(N_SOUNDS):
-            play_wav(random.choice(SOUNDS), on_chunk=sweep.tick)   # a random clip each time
+            play_wav(random.choice(sounds), on_chunk=sweep.tick)   # a random clip each time
     except Exception as e:            # bad WAV / no DAC wired: still finish the sweep
         print("sound failed:", e)
         sweep.idle(3000)
@@ -210,24 +254,40 @@ def free_kb(path):
 
 def prune_flash_images():
     """Keep only the newest MAX_FLASH_IMAGES-1 files so the next save fits (names sort by time)."""
-    names = sorted(f for f in os.listdir(SAVE_DIR) if f.endswith(".jpg"))
+    names = sorted(f for f in os.listdir(SAVE_DIR_FLASH) if f.endswith(".jpg"))
     for f in names[: max(0, len(names) - (MAX_FLASH_IMAGES - 1))]:
-        os.remove(SAVE_DIR + "/" + f)
+        os.remove(SAVE_DIR_FLASH + "/" + f)
 
 
-def save_annotated(framebuffer, results, label, person, plush):
-    if SAVE_DIR == SAVE_DIR_FLASH:
+def _write_photo(directory, jpeg, label, person, plush):
+    if directory == SAVE_DIR_FLASH:
         prune_flash_images()
         if free_kb("/") < MIN_FREE_KB:
             return "(skipped: only %d KB free on flash)" % free_kb("/")
+    name = "%s/result_%s_%s_p%.2f_a%.2f.jpg" % (directory, timestamp(), label, person, plush)
+    with open(name, "wb") as f:
+        f.write(jpeg)
+    return name
+
+
+def save_annotated(framebuffer, results, label, person, plush):
+    """Draw the boxes, encode once, save to the TF card if one is in right now, else to the flash.
+    A write that fails on the card (pulled mid-run) is retried on the flash."""
+    global SAVE_DIR
     for r in results:
         color = (0, 0, 255) if r["category"] == rules.PERSON else (255, 0, 0)
         x1, y1, x2, y2 = r["box"]
         draw_rectangle(framebuffer, WIDTH, HEIGHT, x1, y1, x2, y2, color)
-    name = "%s/result_%s_%s_p%.2f_a%.2f.jpg" % (SAVE_DIR, timestamp(), label, person, plush)
-    with open(name, "wb") as f:
-        f.write(encoder.encode(framebuffer))
-    return name
+    jpeg = encoder.encode(framebuffer)
+    SAVE_DIR = sd_dir()
+    if SAVE_DIR == SAVE_DIR_SD:
+        try:
+            return _write_photo(SAVE_DIR_SD, jpeg, label, person, plush)
+        except Exception as e:
+            print("write to TF card failed (%s); saving to the flash" % e)
+            _sd_unmount()
+            SAVE_DIR = SAVE_DIR_FLASH
+    return _write_photo(SAVE_DIR_FLASH, jpeg, label, person, plush)
 
 
 MIN_FRAME_BYTES = 8000             # a real 800x640 JPEG is 30-60 KB; the all-zero dud is 10,644
