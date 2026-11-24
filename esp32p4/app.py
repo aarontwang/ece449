@@ -37,12 +37,18 @@ from imgutil import draw_rectangle, jpeg_dimensions
 from servo import Servo
 from sound import play_wav
 
+try:                                   # test_always_scare.py injects this before importing app
+    from testflags import SCARE_ALWAYS
+except ImportError:
+    SCARE_ALWAYS = False
+
 # ------------------------------------------------------------------ pins (check expansion board labels)
-PIR_PIN = 20          # PIR OUT (3.3 V logic). NOT GPIO 4: it is the JTAG MTMS pad with a default pull-up and
+PIR_PIN = 23          # PIR OUT (3.3 V logic). NOT GPIO 4: it is the JTAG MTMS pad with a default pull-up and
                      # reads a constant 1. Also avoid 9/12/14-19 (Wi-Fi + mic), 39-45 (TF card), 24/25 (USB).
 LED_PIN = 3          # on-board LED on the FireBeetle 2 ESP32-P4
-SERVO_PIN = 10       # servo signal (servo power from 5 V, common GND)
-# I2S amplifier pins (21/22/23) live in sound.py
+LIGHT_PIN = 52       # external light, switched together with the LED (via a MOSFET/relay if it is more than one LED)
+SERVO_PIN = 50       # servo signal (servo power from 5 V, common GND)
+# I2S amplifier pins (20/21/22) live in sound.py
 
 # ------------------------------------------------------------------ behaviour (same as the Pi script)
 HUMAN_THRESHOLD = 0.5    # min person-box score to count as a human present -> stay quiet
@@ -60,8 +66,13 @@ MIN_FREE_KB = 300                # stop saving to flash below this much free spa
 # ------------------------------------------------------------------ setup
 pir = Pin(PIR_PIN, Pin.IN, Pin.PULL_DOWN)
 led = Pin(LED_PIN, Pin.OUT, value=0)
-servo = Servo(SERVO_PIN)
-servo.detach()
+light = Pin(LIGHT_PIN, Pin.OUT, value=0)
+
+
+def lights(on):
+    led.value(on)
+    light.value(on)
+servo = Servo(SERVO_PIN)         # moved to REST_ANGLE by servo_rest() below, once it is defined
 
 # TF card is optional: without one, photos go to the flash and sounds come from /sounds
 try:
@@ -95,14 +106,23 @@ def find_sounds():
 
 
 SOUNDS = find_sounds()
+if rtc.datetime()[0] < 2024:
+    print("clock not set (power cycled?): run deploy.py --standalone to sync it from the PC")
 print("human>=%.2f (area>=%.2f)  animal>=%.2f  sounds=%d x %d files %s"
       % (HUMAN_THRESHOLD, MIN_AREA, ANIMAL_THRESHOLD, N_SOUNDS, len(SOUNDS), SOUNDS))
 if not SOUNDS:
     print("WARNING: no .wav found in %s; the scare will be servo-only" % (SOUND_DIRS,))
+if SCARE_ALWAYS:
+    print("TEST MODE: scaring on every motion trigger, whatever the detector says")
 
 
 def timestamp():
+    """YYYYMMDD_HHMMSS from the RTC.  deploy.py sets the clock from the PC before each reset; after a
+    power cycle it restarts at 2000-01-01, so such names are prefixed 'noclock_' plus seconds since
+    boot (they still sort in capture order for pruning)."""
     y, mo, d, _wd, h, mi, s, _us = rtc.datetime()
+    if y < 2024:
+        return "noclock_%07d" % (time.ticks_ms() // 1000)
     return "%04d%02d%02d_%02d%02d%02d" % (y, mo, d, h, mi, s)
 
 
@@ -111,22 +131,76 @@ def wait_for(pin, level):
         time.sleep_ms(50)
 
 
+REST_ANGLE = 0                   # where the bird sits between scares
+SETTLE_MS = 1500                 # time for the servo to travel back to REST_ANGLE before the pulses stop
+STEP_MS = 1000                   # one servo step / one light flip per second during the scare
+SWEEPS = ((-90, 0, 90, 0), (90, 0, -90, 0))   # alternate: each trigger starts toward the opposite end,
+_sweep_n = 0                                   # so the net travel over two scares cancels out
+
+
+def servo_rest():
+    """Drive the servo to REST_ANGLE, give it time to get there, then detach so it does not buzz."""
+    servo.stop()
+    time.sleep_ms(50)
+    servo.angle(REST_ANGLE)
+    time.sleep_ms(SETTLE_MS)
+    servo.detach()
+    print("servo at rest (%+d)" % REST_ANGLE)
+
+
+servo_rest()                     # start every boot with the bird in its rest position
+
+
+class Sweep:
+    """Cooperative servo + light stepper.  tick() is called from the main loop between audio chunks
+    (sound.play_wav(on_chunk=...)) and from the idle loops; whenever STEP_MS has passed it moves the
+    servo to the next position and flips the light.  Neither machine.Timer callbacks nor a _thread got
+    to run while the main loop was blocked in the I2S write on this firmware, so the main loop does
+    the stepping itself."""
+
+    def __init__(self, positions):
+        self.positions = positions
+        self.i = 0
+        self.t = time.ticks_ms()
+        self.apply()
+
+    def apply(self):
+        servo.angle(self.positions[self.i % len(self.positions)])
+        light.value(1 if self.i % 2 == 0 else 0)
+
+    def tick(self):
+        if time.ticks_diff(time.ticks_ms(), self.t) >= STEP_MS:
+            self.t = time.ticks_add(self.t, STEP_MS)
+            self.i += 1
+            self.apply()
+
+    def idle(self, ms):
+        """Sleep for ms while still stepping (used when there is no sound to play)."""
+        t_end = time.ticks_add(time.ticks_ms(), ms)
+        while time.ticks_diff(t_end, time.ticks_ms()) > 0:
+            self.tick()
+            time.sleep_ms(20)
+
+
 def scare():
-    """Servo sweeps in the background (Timer) while the sounds play in the foreground."""
-    servo.start_sweep(positions=(-90, 0, 90), step_ms=1000)
+    """Sounds play chunk by chunk in the foreground; between chunks the servo steps and the light
+    flips (see Sweep).  The sweep direction alternates on every trigger."""
+    global _sweep_n
+    positions = SWEEPS[_sweep_n % len(SWEEPS)]
+    _sweep_n += 1
+    print("servo sweep starting toward %+d" % positions[0])
+    sweep = Sweep(positions)
     try:
         if not SOUNDS:
-            time.sleep(3)
+            sweep.idle(3000)
         for _ in range(N_SOUNDS):
-            play_wav(random.choice(SOUNDS))   # like the Pi's sound.py: a random clip each time
-    except Exception as e:            # bad WAV / no amp wired: still finish the sweep
+            play_wav(random.choice(SOUNDS), on_chunk=sweep.tick)   # a random clip each time
+    except Exception as e:            # bad WAV / no DAC wired: still finish the sweep
         print("sound failed:", e)
-        time.sleep(3)
+        sweep.idle(3000)
     finally:
-        servo.stop()
-        servo.angle(0)
-        time.sleep_ms(500)
-        servo.detach()
+        servo_rest()
+        light.value(0)                   # light off again after the scare
 
 
 def free_kb(path):
@@ -156,13 +230,54 @@ def save_annotated(framebuffer, results, label, person, plush):
     return name
 
 
+MIN_FRAME_BYTES = 8000             # a real 800x640 JPEG is 30-60 KB; the all-zero dud is 10,644
+CAPTURE_TRIES = 5
+DECODE_PAD = 16384                 # zero bytes appended after the JPEG before decoding, see capture_frame
+
+
+def capture_frame(decoder=None):
+    """camera.capture() copied out of the driver buffer, checked, and (when a decoder is given)
+    decoded -- all inside one retry loop.  Returns the JPEG bytes, or the RGB888 framebuffer when
+    a decoder is passed.
+
+    Firmware quirk (measured with test_idle.py / test_decode_pad.py): the firmware's software JPEG
+    decoder reads past the end of the input buffer and, depending on the frame's content, raises
+    'JPEG decoding failed: Input data not enough' on perfectly valid frames (Pillow decodes them).
+    Those frames decode correctly once 400-1300 zero bytes follow the EOI marker, so every frame is
+    padded with DECODE_PAD zeros before decoding.  The retry loop stays as a safety net."""
+    why = "capture() returned nothing"
+    for attempt in range(1, CAPTURE_TRIES + 1):
+        img = camera.capture()
+        b = bytes(img) if img else b""
+        del img
+        n = len(b)
+        ok = n >= MIN_FRAME_BYTES and b[0] == 0xFF and b[1] == 0xD8 and b[-2] == 0xFF and b[-1] == 0xD9
+        if ok and decoder is None:
+            return b
+        if ok:
+            try:
+                framebuffer = bytearray(decoder.decode(b + bytes(DECODE_PAD)))
+                del b
+                return framebuffer
+            except Exception as e:
+                why = "decode failed on %d bytes: %s" % (n, e)
+        elif n:
+            why = "%d bytes, SOI %s, EOI %s" % (n, "ok" if b[0] == 0xFF and b[1] == 0xD8 else "missing",
+                                               "ok" if b[-2] == 0xFF and b[-1] == 0xD9 else "missing")
+        del b
+        gc.collect()
+        print("bad frame (try %d/%d): %s" % (attempt, CAPTURE_TRIES, why))
+        time.sleep_ms(300)
+    raise ValueError("no usable frame after %d tries (%s)" % (CAPTURE_TRIES, why))
+
+
 # ------------------------------------------------------------------ camera + main loop
 # Everything from camera.init() on is inside try/finally so that Ctrl-C (mpremote) or any error
 # releases the CSI controller.
 camera.init()
 try:
     time.sleep(2)                       # sensor auto-exposure settles
-    probe = camera.capture()
+    probe = capture_frame()
     WIDTH, HEIGHT = jpeg_dimensions(probe)
     print("camera frame %dx%d" % (WIDTH, HEIGHT))
     del probe
@@ -178,19 +293,28 @@ try:
     while True:
         wait_for(pir, 1)
         print("motion")
-        led.value(1)
+        led.value(1)                 # indicator only; the external light stays off for the photo
 
         t0 = time.ticks_ms()
-        img = camera.capture()
-        framebuffer = bytearray(decoder.decode(img))
-        del img
+        try:
+            framebuffer = capture_frame(decoder)
+        except Exception as e:           # no usable frame in CAPTURE_TRIES: skip this trigger, keep running
+            print("capture failed:", e)
+            gc.collect()
+            time.sleep(1)
+            wait_for(pir, 0)
+            lights(0)
+            continue
         results = detector.run(framebuffer) or []   # None when nothing is found
         label, person, plush = rules.decide(results, WIDTH, HEIGHT, HUMAN_THRESHOLD, MIN_AREA, ANIMAL_THRESHOLD)
-        print("%s  (person %.2f, plush %.2f, %d boxes, %d ms)"
-              % (label, person, plush, len(results), time.ticks_diff(time.ticks_ms(), t0)))
+        print("%s  (person %.2f, plush %.2f, %d ms)  boxes: %s"
+              % (label, person, plush, time.ticks_diff(time.ticks_ms(), t0), rules.describe(results)))
 
         if label == "stuffed_animal":
             print("Kachow")
+            scare()
+        elif SCARE_ALWAYS:
+            print("Kachow (test mode: classified %s, scaring anyway)" % label)
             scare()
         else:
             print("staying quiet")
@@ -204,10 +328,10 @@ try:
 
         time.sleep(COOLDOWN_S)           # ignore the PIR for a while after a trigger
         wait_for(pir, 0)
-        led.value(0)
+        lights(0)
         print("motion stopped")
 finally:
     camera.deinit()
-    led.value(0)
+    lights(0)
     servo.detach()
     print("camera released")

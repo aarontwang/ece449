@@ -94,7 +94,12 @@ def upload(port: str) -> None:
 
 
 def hard_reset(port: str) -> None:
-    """machine.reset() via mpremote, then wait for the USB port to come back."""
+    """Set the board's clock from this PC, machine.reset() via mpremote, then wait for the USB port.
+
+    The board has no battery-backed clock: after a power cycle the RTC restarts at 2000-01-01 and
+    the photo filenames carry that date.  The time survives machine.reset(), so syncing it before
+    every reset keeps the names right for as long as the board stays powered."""
+    run(PY, "-m", "mpremote", "connect", port, "rtc", "--set")
     run(PY, "-m", "mpremote", "connect", port, "reset")
     import time
 

@@ -33,16 +33,24 @@ test_rules.py laptop test of rules/imgutil, using a COCO yolov8s as a stand-in f
 
 - Kit: ESP32-P4 (32 MB PSRAM, 16 MB flash), ESP32-C6 for Wi-Fi, MIPI-CSI camera (the kit's
   SEN0173 5 MP Raspberry Pi camera), TF card slot, PDM microphone. No speaker output.
-- PIR sensor: VCC 5 V (or 3.3 V, depends on the module), GND, OUT -> **GPIO 20** (`PIR_PIN`). Not GPIO 4:
+- PIR sensor: VCC 5 V (or 3.3 V, depends on the module), GND, OUT -> **GPIO 23** (`PIR_PIN`). Not GPIO 4:
   GPIO 2-5 are the ESP32-P4 JTAG pads and GPIO 4 (MTMS) has a default pull-up, so it reads 1 constantly.
-- Servo: 5 V, GND, signal -> **GPIO 10** (`SERVO_PIN`). Power the servo from 5 V, not from a 3.3 V pin.
-- I2S amplifier (MAX98357A): VIN 3V3, GND, BCLK -> **GPIO 21**, LRC -> **GPIO 22**, DIN -> **GPIO 23**
-  (`sound.py`), speaker on the amp output.
+- Servo: 5 V, GND, signal -> **GPIO 50** (`SERVO_PIN`). Power the servo from 5 V, not from a 3.3 V pin.
+- Audio: PCM5102A stereo DAC over I2S: BCLK -> **GPIO 20**, LRCLK -> **GPIO 21**, DOUT -> **GPIO 22**
+  (`sound.py`). Also wire VIN 3V3, GND, SCK -> GND, FMT -> GND, XSMT -> 3V3, FLT/DEMP -> GND. The DAC is
+  line level, so put powered speakers, headphones or an amp on its output. A MAX98357A amp works on the
+  same three I2S lines.
 - TF card (optional): FAT32, mounted at `/sd` with the pins from the DFRobot examples (CLK 43, CMD 44,
   D0-D3 39-42). Photos go to `/sd/images` and sounds are read from `/sd/sounds`. Without a card the
   photos go to `/images` on the board's flash (newest 20 kept) and sounds come from `/sounds`,
   which `deploy.py --sounds` fills.
-- On-board LED is GPIO 3.
+- Photo names are `result_YYYYMMDD_HHMMSS_<label>_p<person>_a<plush>.jpg`. The board has no
+  battery clock: `deploy.py` syncs it from the PC before every reset (`--upload`, `--standalone`,
+  `--dev`, `--run`) and the time survives those resets, but a power cycle puts it back to
+  2000-01-01. Photos taken then are named `result_noclock_<seconds since boot>_...`; run
+  `deploy.py --standalone` again to resync.
+- On-board LED is GPIO 3. An external light on **GPIO 52** (`LIGHT_PIN`) switches with it: a single LED
+  through ~220 ohm to GND, anything bigger through a MOSFET or relay module powered separately.
 
 Pins marked as mine are free choices; **check them against the IO expansion board silkscreen** and
 change the constants at the top of `main.py` / `sound.py`. Do not use GPIO 9, 12, 14-17 (ESP32-C6
@@ -105,6 +113,14 @@ back with all-black frames (and while a script still holds the camera, `init()` 
 
 Within one boot `camera.capture()` can be called as often as you like; only `init()` is limited.
 
+## Decoder quirk: pad the JPEG before decoding
+
+**`JPEG decoding failed: Input data not enough` on valid frames.** The firmware's JPEG decoder
+  reads past the end of its input; whether a frame trips it depends on the picture content (some
+  scenes fail on most frames, others never). `app.py` appends `DECODE_PAD` zero bytes after the EOI
+  marker before decoding, which makes those frames decode correctly. `test_idle.py` reproduces the
+  failure (set `DECODE_PAD = 0`) and `test_decode_pad.py` measures the padding each saved frame needs.
+
 ## Hardware smoke test (LED + PIR only)
 
 Before trusting the whole loop, check the wiring with a script that touches nothing but the LED
@@ -114,6 +130,19 @@ and the PIR: it blinks the LED five times, then lights it whenever the PIR repor
 ```
 `--run` executes the file on the board without installing it, so `main.py` is untouched and
 starts again on the next reset.
+
+Light only: `python esp32p4/deploy.py --run esp32p4/test_light.py` blinks the external light on GPIO 52
+(with the on-board LED in step) and announces each state.
+
+Everything, scaring on every trigger: `python esp32p4/deploy.py --run esp32p4/test_always_scare.py` runs the
+full app but fires the light / servo / sound on every PIR trigger regardless of the detector's verdict (the
+log and photo names still show the real label). `deploy.py --standalone` afterwards restores normal behaviour.
+
+Servo only: `python esp32p4/deploy.py --run esp32p4/test_servo.py` steps to -90 / 0 / +90, then runs the
+app's Timer-driven background sweep for 8 s, then detaches.
+
+Sound only (no camera / PIR / servo): `python esp32p4/deploy.py --run esp32p4/test_sound.py` plays a
+2 s 440 Hz tone generated on the board, then every WAV in `/sd/sounds` or `/sounds`.
 
 ## Tuning
 

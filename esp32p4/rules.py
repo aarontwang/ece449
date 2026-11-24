@@ -7,7 +7,20 @@ Detector results are dicts like the espdl.CocoDetector output:
 
 # COCO class ids used by the espdl.CocoDetector (YOLO11n, 80 classes)
 PERSON = 0
-PLUSH_IDS = (77,)          # 77 = teddy bear. Add 15 (cat) / 16 (dog) if a plush gets called those.
+# A fixed COCO detector has no "raccoon plush" class: the plushes come back as teddy bear or as one
+# of the animal classes (the raccoon on the board was boxed but not as 77, so it scored 0).  Any of
+# these counts as a plush; furniture / bottles / laptops etc. still do not.
+PLUSH_IDS = (77,                       # teddy bear
+             14, 15, 16, 17, 18, 19,   # bird, cat, dog, horse, sheep, cow
+             20, 21, 22, 23)           # elephant, bear, zebra, giraffe
+NAMES = {0: "person", 14: "bird", 15: "cat", 16: "dog", 17: "horse", 18: "sheep", 19: "cow",
+         20: "elephant", 21: "bear", 22: "zebra", 23: "giraffe", 77: "teddy bear"}
+
+
+def describe(results):
+    """'dog 0.61, teddy bear 0.40' style summary of a result list, for the log."""
+    return ", ".join("%s %.2f" % (NAMES.get(int(r["category"]), "class %d" % int(r["category"])), float(r["score"]))
+                     for r in results) or "no boxes"
 
 
 def decide(results, width, height, human_threshold=0.5, min_area=0.01, animal_threshold=0.3):
