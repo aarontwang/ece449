@@ -288,7 +288,7 @@ try:
 
     print("wait 5s")
     time.sleep(5)
-    print("ready")
+    print("ready" + (" -- TEST MODE: scaring on every trigger" if SCARE_ALWAYS else " -- normal detection"))
 
     while True:
         wait_for(pir, 1)
