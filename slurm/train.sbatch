@@ -38,6 +38,7 @@ EXTRA=${EXTRA:-}                                   # extra train.py arguments
 MODULES=${MODULES:-}                               # CHANGE ME if needed, e.g. "Python/3.11 CUDA/12.4"
 TORCH_INDEX=${TORCH_INDEX:-https://download.pytorch.org/whl/cu124}   # match the cluster's CUDA driver
 VENV=${VENV:-.venv-linux}                          # separate from the Windows .venv
+MIN_ULTRALYTICS=${MIN_ULTRALYTICS:-}               # e.g. 8.3.203 for yolo26*; upgrades an older venv
 
 # ------------------------------------------------------------------ environment
 cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")/..}"       # repo root (sbatch records where you ran it)
@@ -69,6 +70,10 @@ if ! "$PY" -c "import torch, torchvision, ultralytics" >/dev/null 2>&1; then
     "$PY" -m pip install --upgrade pip
     "$PY" -m pip install torch torchvision --index-url "$TORCH_INDEX"
     "$PY" -m pip install -r requirements.txt
+fi
+
+if [ -n "$MIN_ULTRALYTICS" ]; then
+    "$PY" -m pip install --quiet "ultralytics>=$MIN_ULTRALYTICS"   # no-op when already satisfied
 fi
 
 nvidia-smi || echo "warning: nvidia-smi not found; train.py will fall back to CPU"
