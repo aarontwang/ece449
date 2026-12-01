@@ -1,0 +1,132 @@
+menu "Animal scarer"
+
+    menu "Pins (check the IO expansion board silkscreen)"
+        config APP_PIR_PIN
+            int "PIR OUT"
+            default 23
+            help
+                Not GPIO 4 (JTAG MTMS pad, reads 1). Avoid 9/12/14-19 (Wi-Fi + mic), 39-45 (TF card), 24/25 (USB).
+        config APP_LED_PIN
+            int "on-board LED"
+            default 3
+        config APP_LIGHT_PIN
+            int "external light (MOSFET / relay)"
+            default 52
+        config APP_SERVO_PIN
+            int "servo signal"
+            default 50
+        config APP_I2S_BCLK_PIN
+            int "I2S BCLK"
+            default 20
+        config APP_I2S_LRCLK_PIN
+            int "I2S LRCLK / WS"
+            default 21
+        config APP_I2S_DOUT_PIN
+            int "I2S DOUT -> DAC DIN"
+            default 22
+        config APP_CAM_SCL_PIN
+            int "camera SCCB SCL"
+            default 8
+        config APP_CAM_SDA_PIN
+            int "camera SCCB SDA"
+            default 7
+        config APP_CAM_RESET_PIN
+            int "camera reset pin (-1 = none)"
+            default -1
+        config APP_CAM_PWDN_PIN
+            int "camera power-down pin (-1 = none)"
+            default -1
+        config APP_SD_CLK_PIN
+            int "TF card CLK"
+            default 43
+        config APP_SD_CMD_PIN
+            int "TF card CMD"
+            default 44
+        config APP_SD_D0_PIN
+            int "TF card D0"
+            default 39
+        config APP_SD_D1_PIN
+            int "TF card D1"
+            default 40
+        config APP_SD_D2_PIN
+            int "TF card D2"
+            default 41
+        config APP_SD_D3_PIN
+            int "TF card D3"
+            default 42
+        config APP_SD_LDO_CHANNEL
+            int "on-chip LDO channel powering the TF card (-1 = none)"
+            default 4
+            help
+                ESP32-P4 boards usually feed the card slot from LDO channel 4 (3.3 V). -1 if the slot has its own supply.
+    endmenu
+
+    menu "Camera"
+        config APP_CAM_WIDTH
+            int "frame width"
+            default 800
+        config APP_CAM_HEIGHT
+            int "frame height"
+            default 640
+            help
+                Must match a format of the sensor driver: with the OV5647 800x640, 800x800 or 800x1280
+                (enable the matching CONFIG_CAMERA_OV5647_MIPI_RAW8_* option).
+        config APP_CAM_LANE_MBPS
+            int "MIPI CSI lane bit rate (Mbps)"
+            default 200
+        config APP_CAM_LDO_CHANNEL
+            int "LDO channel for the MIPI PHY"
+            default 3
+        config APP_CAM_LDO_MV
+            int "MIPI PHY LDO voltage (mV)"
+            default 2500
+        config APP_CAM_BGR
+            bool "frames arrive as BGR (swap red and blue)"
+            default n
+            help
+                Look at a saved photo: if red things are blue, flip this.
+        config APP_CAM_WARMUP_MS
+            int "ms to let the sensor exposure settle after start"
+            default 2000
+    endmenu
+
+    menu "Behaviour (same as the Pi / MicroPython version)"
+        config APP_HUMAN_THRESHOLD_PCT
+            int "human: min person score (%)"
+            default 50
+        config APP_MIN_AREA_PCT10
+            int "human: min person box area (tenths of a %)"
+            default 10
+            help
+                10 = 1 % of the frame. Far-away pedestrians below this do not count as a human.
+        config APP_ANIMAL_THRESHOLD_PCT
+            int "stuffed_animal: min plush score (%)"
+            default 30
+        config APP_NMS_THRESHOLD_PCT
+            int "NMS IoU threshold (%)"
+            default 70
+        config APP_TOP_K
+            int "max boxes kept"
+            default 20
+        config APP_N_SOUNDS
+            int "clips per scare"
+            default 3
+        config APP_COOLDOWN_S
+            int "seconds to ignore the PIR after a trigger"
+            default 5
+        config APP_MAX_FLASH_IMAGES
+            int "photos kept on the flash when no TF card is in"
+            default 20
+        config APP_SCARE_ALWAYS
+            bool "TEST: scare on every trigger whatever the detector says"
+            default n
+            help
+                Same as a file named `scare_always` in the root of the TF card or the flash storage.
+        config APP_MODEL_SELFTEST
+            bool "run the model's embedded self-test at boot"
+            default y
+            help
+                export_espdl.py stores a test input/output pair in the .espdl; dl::Model::test() replays it once at
+                boot and reports whether the flashed model computes the expected result.
+    endmenu
+endmenu

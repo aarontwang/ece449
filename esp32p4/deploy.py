@@ -23,10 +23,19 @@ the main.py stub only when the flag is absent.
 The port is auto-detected when exactly one serial port is present. Plug the kit in through the
 USB-C port that shows up as a COM port (the ESP32-P4 one). If esptool cannot connect, hold BOOT,
 tap RST, release BOOT, and run again.
+
+Native ESP-IDF firmware with the fine-tuned YOLOv8n (esp32p4/espdl_app/, see README "Custom model"):
+    python esp32p4/deploy.py --idf build            # idf.py build (needs the ESP-IDF install, see IDF_ACTIVATE)
+    python esp32p4/deploy.py --idf flash --idf monitor   # erase nothing, write bootloader+app+model+sounds, then watch
+    python esp32p4/deploy.py --idf model-flash      # only the `model` partition after re-running export_espdl.py
+    python esp32p4/deploy.py --idf menuconfig       # pins / thresholds / camera options (menu "Animal scarer")
+    python esp32p4/deploy.py --idf fullclean
+Going back to MicroPython afterwards is `--flash --upload` again (it erases the chip first).
 """
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 import urllib.request
@@ -41,6 +50,12 @@ DEV_FLAG = "dev"                 # file on the board's root: present -> main.py 
 SCARE_FLAG = "scare_always"      # file on the board's root: present -> app.py scares on every trigger
 RESET_WAIT_S = 4                 # time for the board to reboot and the COM port to re-enumerate
 PY = sys.executable
+
+# ESP-IDF (for --idf). The Espressif installer (eim) writes an activation script per IDF version; this is the
+# default location on Windows. Override with the IDF_ACTIVATE environment variable, or just run idf.py yourself
+# from an "ESP-IDF PowerShell" inside esp32p4/espdl_app/.
+IDF_APP = HERE / "espdl_app"
+IDF_ACTIVATE = Path(os.environ.get("IDF_ACTIVATE", r"C:\Espressif\tools\Microsoft.v6.1.PowerShell_profile.ps1"))
 
 
 def run(*args: str) -> None:
@@ -200,6 +215,32 @@ def monitor(port: str) -> None:
     run(PY, "-m", "mpremote", "connect", port, "repl")
 
 
+def idf_run(commands: list[str], port: str | None) -> None:
+    """Run `idf.py <commands>` in esp32p4/espdl_app with the ESP-IDF environment activated.
+
+    Windows: sources the eim PowerShell activation script, then idf.py. Elsewhere: assumes `idf.py` is already
+    on PATH (`. $IDF_PATH/export.sh`). flash/monitor get the serial port when one is known."""
+    if not (IDF_APP / "CMakeLists.txt").exists():
+        raise SystemExit(f"{IDF_APP} is missing")
+    if not (IDF_APP / "model" / "animal_detect.espdl").exists() and any(c in ("build", "flash") for c in commands):
+        print("warning: esp32p4/espdl_app/model/animal_detect.espdl is missing; run export_espdl.py first "
+              "(the firmware builds but detection is disabled)")
+    needs_port = any(c in ("flash", "app-flash", "model-flash", "storage-flash", "monitor", "erase-flash") for c in commands)
+    idf_args = (["-p", port] if (port and needs_port) else []) + commands
+    if os.name == "nt":
+        if not IDF_ACTIVATE.exists():
+            raise SystemExit(f"ESP-IDF activation script not found: {IDF_ACTIVATE}\n"
+                             "Install ESP-IDF with Espressif's installer (eim) or set IDF_ACTIVATE to your "
+                             "Microsoft.<version>.PowerShell_profile.ps1")
+        quoted = " ".join(f"'{a}'" for a in idf_args)
+        script = (f". '{IDF_ACTIVATE}' | Out-Null; Set-Location '{IDF_APP}'; idf.py {quoted}; exit $LASTEXITCODE")
+        print(f"$ idf.py {' '.join(idf_args)}   (in {IDF_APP})", flush=True)
+        env = {k: v for k, v in os.environ.items() if k != "MSYSTEM"}   # idf.py refuses to run under a Git Bash env
+        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], check=True, env=env)
+    else:
+        run("idf.py", "-C", str(IDF_APP), *idf_args)
+
+
 def run_script(port: str, script: str) -> None:
     """Execute a local .py on the board; output streams here.
 
@@ -230,7 +271,20 @@ def main() -> None:
                          "with no files, uploads the ready-made esp32p4/sounds/*.wav")
     ap.add_argument("--convert-only", metavar="DIR", default=None,
                     help="with --sounds: write the converted files to DIR (for the TF card) and do not touch the board")
+    ap.add_argument("--idf", action="append", metavar="CMD", default=None,
+                    help="run idf.py CMD in esp32p4/espdl_app (the native firmware with the custom YOLOv8n): "
+                         "build, flash, monitor, model-flash, app-flash, menuconfig, fullclean, ...; repeatable, "
+                         "e.g. --idf flash --idf monitor")
     args = ap.parse_args()
+
+    if args.idf:
+        # the native firmware replaces MicroPython on the chip; nothing else on this command line makes sense with it
+        if any([args.flash, args.upload, args.monitor, args.sounds, args.run, args.dev, args.standalone,
+                args.always_scare, args.normal]):
+            ap.error("--idf cannot be combined with the MicroPython options")
+        needs_port = any(c in ("flash", "app-flash", "model-flash", "storage-flash", "monitor", "erase-flash") for c in args.idf)
+        idf_run(args.idf, find_port(args.port) if (args.port or needs_port) else None)
+        return
 
     if args.download_only:
         download_firmware()

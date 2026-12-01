@@ -1,0 +1,10 @@
+## IDF Component Manager manifest. `idf.py build` downloads these into managed_components/ (gitignored).
+dependencies:
+  idf:
+    version: ">=5.4"
+  # inference framework (dl::Model, yolo11PostProcessor, image pre-processing, JPEG helpers)
+  espressif/esp-dl:
+    version: "^3.3.15"
+  # MIPI-CSI sensor drivers (OV5647 is selected in sdkconfig.defaults)
+  espressif/esp_cam_sensor:
+    version: "^2.1.0"

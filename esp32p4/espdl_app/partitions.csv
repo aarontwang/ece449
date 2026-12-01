@@ -1,0 +1,8 @@
+# Name,     Type, SubType, Offset,   Size,  Flags
+# 16 MB flash. `model` holds the raw .espdl (export_espdl.py; yolov8n int8 at 640 is ~3.3 MB),
+# `storage` is a FAT filesystem (wear-levelled) with the sound clips and the photo fallback (/flash).
+nvs,        data, nvs,     0xA000,   20K,
+phy_init,   data, phy,     0xf000,   4K,
+factory,    app,  factory, 0x10000,  4M,
+model,      data, spiffs,  ,         6M,
+storage,    data, fat,     ,         4M,

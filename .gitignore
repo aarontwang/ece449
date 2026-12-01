@@ -24,3 +24,18 @@ runs/
 weights/
 indoor_animal_photos/
 esp32p4/firmware/
+
+# ESP-IDF firmware (esp32p4/espdl_app): build output, downloaded components, generated config.
+# The .espdl model in esp32p4/espdl_app/model/ IS tracked (what gets flashed), the quantization reports are not.
+esp32p4/espdl_app/build/
+esp32p4/espdl_app/managed_components/
+esp32p4/espdl_app/sdkconfig
+esp32p4/espdl_app/sdkconfig.old
+esp32p4/espdl_app/dependencies.lock
+*.onnx
+*.espdl.info
+*.espdl.json
+
+# ultralytics settings/font cache dropped in the repo root by some versions
+Ultralytics/
+.vscode/

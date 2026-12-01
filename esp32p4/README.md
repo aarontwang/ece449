@@ -1,23 +1,31 @@
 # ESP32-P4 port of `pir_camera_animal.py`
 
 Same behaviour as the Raspberry Pi script, on the **DFRobot FireBeetle 2 ESP32-P4 AI Development
-Kit** (DFR1237) running DFRobot's MicroPython firmware: PIR motion -> photo -> detector ->
-scream + servo when a stuffed animal is in frame and no human is, annotated photo to the TF card.
+Kit** (DFR1237): PIR motion -> photo -> detector -> scream + servo when a stuffed animal is in frame and
+no human is, annotated photo to the TF card. Two firmwares live in this folder:
 
-| | Raspberry Pi 5 (`../pir_camera_animal.py`) | ESP32-P4 (this folder) |
-|---|---|---|
-| runtime | Python + ultralytics + NCNN | MicroPython (DFRobot firmware) + built-in ESP-DL |
-| model | YOLO-World, prompts `person` / `stuffed animal` | firmware's YOLO11n COCO detector (80 classes) |
-| "stuffed animal" | prompt `stuffed animal` | COCO class 77 `teddy bear` |
-| "human" | prompt `person` | COCO class 0 `person` |
-| custom raccoon/squirrel/groundhog model | possible (NCNN export) | **not loadable** into this firmware |
-| sound | `aplay` to USB/HDMI audio | WAV over I2S to an amplifier board (none on the kit) |
-| servo while sound plays | thread | hardware `Timer` callback |
+- **MicroPython** (`app.py` + modules, DFRobot's firmware): quick to iterate, but stuck with the firmware's
+  built-in COCO YOLO11n, so "stuffed animal" means `teddy bear` / any COCO animal class.
+- **Native ESP-IDF with the fine-tuned YOLOv8n** (`espdl_app/`, C++ on ESP-DL): the 2-class
+  `stuffed animal` / `person` model trained on our own photos, quantized to int8. See
+  [Custom model: the fine-tuned YOLOv8n on the board](#custom-model-the-fine-tuned-yolov8n-on-the-board).
+
+| | Raspberry Pi 5 (`../pir_camera_animal.py`) | ESP32-P4 MicroPython (`app.py`) | ESP32-P4 native (`espdl_app/`) |
+|---|---|---|---|
+| runtime | Python + ultralytics + NCNN | MicroPython (DFRobot firmware) + built-in ESP-DL | ESP-IDF 6.1 C++ + ESP-DL 3.3 |
+| model | YOLO-World, prompts `person` / `stuffed animal` | firmware's YOLO11n COCO (80 classes) | **our fine-tuned YOLOv8n**, 2 classes, int8 `.espdl` |
+| "stuffed animal" | prompt `stuffed animal` | COCO class 77 `teddy bear` (+ animal classes) | class `stuffed animal` |
+| "human" | prompt `person` | COCO class 0 `person` | class `person` |
+| detection time (800x640 frame) | ~1 s | ~0.8 s | ~1.4 s at 640 input, ~0.35 s at 320 (esp-dl yolo11n numbers) |
+| sound | `aplay` to USB/HDMI audio | WAV over I2S to a DAC / amplifier board | same (I2S std driver) |
+| servo while sound plays | thread | main loop steps between audio chunks | same |
 
 Rule (unchanged, `rules.py`): a `person` box scoring >= 0.5 and covering >= 1 % of the frame means a
 human is present -> quiet. Otherwise a `teddy bear` box >= 0.3 -> scare. Otherwise nothing.
 
 ## Files
+
+MicroPython version (DFRobot firmware):
 
 ```text
 app.py        the loop: PIR -> capture -> decode -> CocoDetector -> decide -> scare -> save
@@ -27,6 +35,7 @@ imgutil.py    jpeg_dimensions() (camera frame size from the JPEG header), draw_r
 servo.py      Servo on a PWM pin; start_sweep()/stop() driven by machine.Timer
 sound.py      play_wav() through machine.I2S (MAX98357A or similar)
 test_rules.py laptop test of rules/imgutil, using a COCO yolov8s as a stand-in for the board model
+espdl_app/    native ESP-IDF firmware with the fine-tuned YOLOv8n (see the last section)
 ```
 
 ## Hardware
@@ -168,10 +177,94 @@ indoor plush photos and the ultralytics people photos with a COCO yolov8s (perso
 the closest laptop stand-in for the on-board model. Expected: indoor -> `stuffed_animal`,
 people -> `human`.
 
-## If you need the custom model on the ESP32-P4
+## Custom model: the fine-tuned YOLOv8n on the board
 
-The stock MicroPython firmware only ships Espressif's pre-quantized models. Running the
-raccoon/squirrel/groundhog/person detector on this board means an ESP-IDF (C++) project with
-ESP-DL: train YOLO11n on `data/dataset.yaml`, export ONNX, quantize to `.espdl` with esp-ppq,
-and reuse ESP-DL's YOLO11 pre/post-processing. That is a separate project; this folder is the
-drop-in equivalent of the Pi script with the models the firmware already has.
+DFRobot's MicroPython firmware cannot load a model file, so the custom detector runs in a native ESP-IDF
+firmware, `espdl_app/`, that replaces MicroPython on the chip. It is `app.py` written in C++ on top of
+Espressif's ESP-DL: same pins, same rule, same photo/sound/servo behaviour, plus the model partition.
+(`deploy.py --flash --upload` puts MicroPython back whenever you want.)
+
+```text
+best.pt (yolov8n fine-tuned on data_binary)                            train.py / slurm/train_binary.sbatch task 2
+  -> best_esp640.onnx     ESP head: 6 raw outputs box0/score0/box1/score1/box2/score2   export_espdl.py
+  -> best_esp640_esp32p4.espdl   int8, esp-ppq, calibrated on our own photos           export_espdl.py
+  -> espdl_app/model/animal_detect.espdl + main/model_meta.h                            export_espdl.py (copies)
+  -> flashed into the `model` partition                                                deploy.py --idf flash
+```
+
+On the board ESP-DL's `yolo11PostProcessor` does the DFL box decode, sigmoid and NMS; the YOLOv8 and
+YOLO11 detect heads are identical (3 scales, 16-bin DFL, class logits), and the class count is read from
+the tensor, so a 2-class YOLOv8n needs no C++ changes. The same decode is implemented in numpy inside
+`export_espdl.py`, which scores the float ONNX **and** the quantized model with the verdict rule on the
+val split before anything is flashed (expect a point or two of accuracy lost to int8; `--quant-preset bias`
+and more `--calib-n` help, `--imgsz 320` costs accuracy on tiny plushes but is 4x faster).
+
+### Toolchain (once)
+
+1. **ESP-IDF v6.1** via Espressif's installer (eim), the default Windows layout `C:\esp\v6.1\esp-idf` +
+   `C:\Espressif\tools`. `deploy.py --idf` sources the eim PowerShell activation script
+   (`IDF_ACTIVATE` env var overrides the path); on Linux/macOS have `idf.py` on PATH instead.
+2. **Quantization venv.** esp-ppq pins Python <3.13 but runs on 3.13:
+   ```powershell
+   py -3.13 -m venv .venv-espdl
+   .venv-espdl\Scripts\pip install --ignore-requires-python "esp-ppq @ git+https://github.com/espressif/esp-ppq.git"
+   .venv-espdl\Scripts\pip install torch torchvision ultralytics pyyaml
+   ```
+   (The project `.venv` keeps working for everything else; esp-ppq needs its own onnx/onnxsim pins.)
+
+### Train, export, flash
+
+```powershell
+# 1. train yolov8n on the 2-class dataset (cluster: sbatch --array=2 slurm/train_binary.sbatch)
+python train.py --data data_binary/dataset.yaml --model yolov8n.pt --name binary_v8n
+python evaluate_binary.py --weights runs/detect/binary_v8n/weights/best.pt
+
+# 2. export + quantize + evaluate (prints the ONNX-vs-ultralytics check and two confusion matrices)
+.venv-espdl\Scripts\python export_espdl.py --weights runs/detect/binary_v8n/weights/best.pt           # 640 input
+.venv-espdl\Scripts\python export_espdl.py --weights runs/detect/binary_v8n/weights/best.pt --imgsz 320
+
+# 3. build + flash the firmware (first build downloads esp-dl and the camera driver, ~5 min)
+python esp32p4/deploy.py --idf build
+python esp32p4/deploy.py --idf flash --idf monitor          # Ctrl-] leaves the monitor
+python esp32p4/deploy.py --idf model-flash                  # after a new export: only the model partition
+```
+
+The monitor shows the model self-test (`export_espdl.py` embeds a test vector; `detector: model self-test
+passed` means the flashed file computes what the PC computed), the memory profile, one warm-up detection
+and then `ready -- normal detection`. Per trigger: `stuffed_animal  (person 0.00, plush 0.81, 1420 ms)  boxes:
+stuffed animal 0.81`, then `Kachow` / `staying quiet`, then the saved path.
+
+### What is where (`espdl_app/`)
+
+```text
+main/app_main.cpp   the loop (port of app.py): PIR -> capture -> detector -> rules -> scare -> save
+main/camera.cpp     OV5647 over 2-lane MIPI CSI + ISP (RAW8 -> RGB888 800x640), same stack as the DFRobot firmware
+main/detector.cpp   AnimalDetector: dl::Model from the `model` partition + letterbox preprocessor + yolo11PostProcessor
+main/rules.cpp      decide(): person >= 0.5 & >= 1 % area -> human; plush >= 0.3 -> stuffed_animal; else nothing
+main/servo.cpp      LEDC 50 Hz servo        main/sound.cpp  I2S WAV player        main/storage.cpp  TF card + flash FAT + NVS
+main/model_meta.h   generated: class names, person id, input size (keeps C++ and the exported model in sync)
+main/Kconfig.projbuild   pins, thresholds, camera size, test mode  ->  deploy.py --idf menuconfig, menu "Animal scarer"
+model/animal_detect.espdl   the model that gets flashed (tracked in git; ~3-4 MB)
+partitions.csv      4 MB app, 6 MB `model`, 4 MB FAT `storage` (sounds from ../sounds/ + /flash/images fallback)
+```
+
+Differences from the MicroPython app:
+
+- **Photos** are `result_b<boot>_<uptime s>_<label>_p<..>_a<..>.jpg` (boot counter in NVS, no clock sync).
+- **Sounds** are built into the FAT image from `esp32p4/sounds/*.wav` and flashed with the app; a
+  `sounds/` folder on the TF card is used first, as before. Photos saved on the flash are lost on
+  `--idf flash` (use `--idf app-flash` to update only the program).
+- **Test mode**: `CONFIG_APP_SCARE_ALWAYS` in menuconfig, or a file named `scare_always` in the root of the
+  TF card or the flash storage. No `dev` flag: there is no REPL; `--idf monitor` just watches the log.
+- **Colours**: if people look blue in the saved photos the ISP delivers BGR; set "frames arrive as BGR"
+  in menuconfig (it only affects the detector input order and the drawing).
+- Camera reset / power-down pins default to none (the kit powers the module permanently); the sensor is
+  detected on SCL 8 / SDA 7 at boot and the log lists its formats.
+
+### Alternative: Espressif's ESP-VISION MicroPython
+
+Espressif now publishes its own MicroPython for the P4 (`github.com/espressif/esp-vision`) whose `espdl`
+module loads `.espdl` files from the card (`espdl.YOLO11(path, score=, nms=)`), i.e. the same model file
+`export_espdl.py` produces would work from Python. It has no board definition for the DFRobot kit yet
+(camera pins match Espressif's P4 Function-EV board, SCL 8 / SDA 7, so adding one is mostly the TF card
+and LED pins); if you prefer MicroPython over C++, that is the route to try.

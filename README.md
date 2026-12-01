@@ -205,11 +205,12 @@ missed animals. `classify.py --config configs/classifier_binary.yaml --model <be
 runs the same kind of verdict on any folder of photos.
 
 On the cluster, `slurm/train_binary.sbatch` is a job array: task 0 trains the World fine-tune, task 1 the
-COCO fine-tune, each followed by `evaluate_binary.py`.
+COCO fine-tune, task 2 a YOLOv8n fine-tune (for the ESP32-P4), each followed by `evaluate_binary.py`.
 
 ```bash
-sbatch slurm/train_binary.sbatch                      # both; runs land in runs/detect/binary_{world,coco}_<jobid>/
+sbatch slurm/train_binary.sbatch                      # all three; runs land in runs/detect/binary_{world,coco,v8n}_<jobid>/
 sbatch --array=0 slurm/train_binary.sbatch            # World only
+sbatch --array=2 slurm/train_binary.sbatch            # yolov8n only (the ESP32-P4 model)
 EPOCHS=150 BATCH=32 sbatch slurm/train_binary.sbatch
 tail -f slurm/logs/binary-<jobid>_0.out
 ```
@@ -217,6 +218,23 @@ tail -f slurm/logs/binary-<jobid>_0.out
 Deploying: export the winner (`export.py ... --no-prompts`), copy `best_ncnn_model/` to the Pi and point
 `MODEL` in `pir_camera_animal_light.py` at that folder. `decide()` there needs no change: it looks up the
 class named `person` and treats every other class as a plush.
+
+### Deploying on the ESP32-P4 (fine-tuned YOLOv8n, ESP-DL)
+
+The ESP32-P4 kit cannot run the YOLOv8s models (too big for int8 inference on the chip) and DFRobot's
+MicroPython firmware cannot load any custom model, so the board gets a **YOLOv8n** fine-tune of the same
+2-class dataset, quantized to int8 and run by a native ESP-IDF firmware:
+
+```powershell
+python train.py --data data_binary/dataset.yaml --model yolov8n.pt --name binary_v8n   # or sbatch --array=2
+.venv-espdl\Scripts\python export_espdl.py --weights runs/detect/binary_v8n/weights/best.pt   # ONNX -> int8 .espdl + eval
+python esp32p4/deploy.py --idf build
+python esp32p4/deploy.py --idf flash --idf monitor
+```
+
+`export_espdl.py` scores both the float ONNX and the quantized model with the same verdict rule as
+`evaluate_binary.py`, so the int8 loss is visible before flashing. Toolchain setup and the firmware
+itself are described in `esp32p4/README.md`, section "Custom model".
 
 ### Deploying on NCNN (Raspberry Pi)
 
@@ -300,5 +318,7 @@ configs/binary.yaml     class groups + Pi thresholds for the trained 2-class ani
 yolo_pipeline/          shared helpers: paths/class loading/device (config.py), label IO (common.py), Pi verdict rule (verdict.py)
 scripts/                prepare_images, bootstrap_labels, review_labels, build_dataset, build_binary_dataset
 train.py  evaluate.py  evaluate_binary.py  predict.py  classify.py  export.py    entry points
+export_espdl.py         fine-tuned yolov8n -> ESP-head ONNX -> int8 .espdl for the ESP32-P4 (+ quantized eval)
+esp32p4/                ESP32-P4 port: MicroPython app (DFRobot firmware) and espdl_app/ (native ESP-IDF + custom model)
 slurm/                  train.sbatch (species detector), train_binary.sbatch (2-class job array)
 ```

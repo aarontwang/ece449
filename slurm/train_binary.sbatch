@@ -1,12 +1,14 @@
 #!/bin/bash
 # Train the 2-class animal-vs-person detector on one GPU as a SLURM job ARRAY:
 #   task 0 fine-tunes yolov8s-worldv2.pt (the model deployed on the Pi), task 1 fine-tunes yolov8s.pt (COCO),
+#   task 2 fine-tunes yolov8n.pt (the only one small enough for the ESP32-P4: export_espdl.py afterwards),
 # then each task scores its best.pt with the Pi's image-level rule (evaluate_binary.py).
 #
 # Submit from the repo root:
 #     sbatch slurm/train_binary.sbatch                       # both models, defaults: 100 epochs, batch 16
 #     EPOCHS=150 BATCH=32 sbatch slurm/train_binary.sbatch
 #     sbatch --array=0 slurm/train_binary.sbatch             # only the World fine-tune
+#     sbatch --array=2 slurm/train_binary.sbatch             # only the yolov8n for the ESP32-P4
 #     MODEL=runs/detect/binary_world_123/weights/best.pt TAG=world2 sbatch --array=0 slurm/train_binary.sbatch
 #     EXTRA="--opt lr0=0.002" sbatch slurm/train_binary.sbatch
 #     EXPORT=1 sbatch slurm/train_binary.sbatch              # also export best.pt to NCNN (needs internet for pnnx)
@@ -25,7 +27,7 @@
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G
 #SBATCH --time=08:00:00
-#SBATCH --array=0-1
+#SBATCH --array=0-2
 #SBATCH --output=slurm/logs/%x-%A_%a.out
 #SBATCH --error=slurm/logs/%x-%A_%a.err
 ##SBATCH --account=YOUR_GROUP            # CHANGE ME if your cluster bills to an account (remove one '#')
@@ -35,8 +37,8 @@
 set -euo pipefail
 
 # ------------------------------------------------------------------ knobs (override via env)
-MODELS=(yolov8s-worldv2.pt yolov8s.pt)             # array task id -> starting weights
-TAGS=(world coco)
+MODELS=(yolov8s-worldv2.pt yolov8s.pt yolov8n.pt)  # array task id -> starting weights
+TAGS=(world coco v8n)
 TASK=${SLURM_ARRAY_TASK_ID:-0}
 MODEL=${MODEL:-${MODELS[$TASK]}}
 TAG=${TAG:-${TAGS[$TASK]}}
@@ -115,4 +117,7 @@ fi
 
 echo "done $(date)"
 echo "best weights: $BEST"
-echo "compare: python evaluate_binary.py --weights runs/detect/binary_world_${JOB}/weights/best.pt --weights runs/detect/binary_coco_${JOB}/weights/best.pt --weights yolov8s-worldv2_ncnn_model"
+echo "compare: python evaluate_binary.py --weights runs/detect/binary_world_${JOB}/weights/best.pt --weights runs/detect/binary_coco_${JOB}/weights/best.pt --weights runs/detect/binary_v8n_${JOB}/weights/best.pt --weights yolov8s-worldv2_ncnn_model"
+if [ "$TAG" = "v8n" ]; then
+    echo "ESP32-P4: copy $BEST to the laptop and run  python export_espdl.py --weights $BEST  (needs the .venv-espdl venv, see README)"
+fi
