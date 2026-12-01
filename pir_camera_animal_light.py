@@ -1,14 +1,14 @@
 """PIR-triggered camera that plays the scare sound only when a stuffed animal, and no human, is in the photo.
 
-Copy of pir_camera.py using one NCNN model: the YOLOv8-World export (yolov8s-worldv2_ncnn_model,
-classes person / stuffed animal / plush toy / teddy bear, prompts baked in by export.py).
+Copy of pir_camera.py using one NCNN model: the YOLO26s fine-tune on the 2-class dataset
+(yolo26s_ncnn_model/, classes 0 'stuffed animal' / 1 'person', trained by slurm/train_yolo26s.sbatch and
+exported with `python export.py --weights runs/detect/yolo26s_<jobid>/weights/best.pt`).
   * human:   a person box with confidence >= HUMAN_THRESHOLD covering >= MIN_AREA of the frame
-             (same rule as classify.py / configs/classifier.yaml) -> stay silent
+             (same rule as classify.py / configs/classifier_binary.yaml) -> stay silent
   * plush:   otherwise, a stuffed-animal box with confidence >= ANIMAL_THRESHOLD -> play sound
   * nothing: no box above either threshold (e.g. a false PIR trigger) -> stay silent
-Measured at 640px: a plush box >= 0.3 in 58/58 indoor photos (indoor_animal_photos/), but only in
-101/273 of the wide outdoor lawn photos, where the plush is tiny. Lower ANIMAL_THRESHOLD or move
-the camera closer if it misses outdoors.
+decide() looks up the class named `person` and treats every other class as a plush, so any 2-class
+NCNN export (the earlier YOLOv8-World one in yolov8s-worldv2_ncnn_model/ included) drops in via MODEL.
 """
 from gpiozero import Device, MotionSensor, LED, DigitalOutputDevice
 # from gpiozero.pins.lgpio import LGPIOFactory
@@ -39,7 +39,7 @@ sd_dir = "/media/kachow/0403-0201/images"
 pi_save_dir = f"{repo}/images"
 os.makedirs(pi_save_dir, exist_ok=True)
 
-MODEL = f"{repo}/yolov8s-worldv2_ncnn_model"
+MODEL = f"{repo}/yolo26s_ncnn_model"
 HUMAN_THRESHOLD = 0.5    # min person-box confidence to count as a human present
 MIN_AREA = 0.01          # ignore person boxes under 1% of the frame (far-away pedestrians)
 ANIMAL_THRESHOLD = 0.3   # min stuffed-animal-box confidence for the sound

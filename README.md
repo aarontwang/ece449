@@ -219,6 +219,18 @@ Deploying: export the winner (`export.py ... --no-prompts`), copy `best_ncnn_mod
 `MODEL` in `pir_camera_animal_light.py` at that folder. `decide()` there needs no change: it looks up the
 class named `person` and treats every other class as a plush.
 
+The Pi currently runs the **YOLO26s** fine-tune (`slurm/train_yolo26s.sbatch`, 2 classes `stuffed animal` / `person`).
+Its NCNN export is tracked at the repo root as `yolo26s_ncnn_model/` (36 MB) and is what `MODEL` in
+`pir_camera_animal_light.py` points at; NCNN matches the PyTorch weights to within ~0.02 confidence on the
+plush and person photos. To refresh it after a new training run:
+
+```powershell
+python export.py --weights runs/detect/yolo26s_<jobid>/weights/best.pt      # -> .../weights/best_ncnn_model/
+Copy-Item runs/detect/yolo26s_<jobid>/weights/best_ncnn_model/{metadata.yaml,model.ncnn.bin,model.ncnn.param,model_ncnn.py} yolo26s_ncnn_model/
+```
+
+then commit and `git pull` on the Pi.
+
 ### Deploying on the ESP32-P4 (fine-tuned YOLOv8n, ESP-DL)
 
 The ESP32-P4 kit cannot run the YOLOv8s models (too big for int8 inference on the chip) and DFRobot's
