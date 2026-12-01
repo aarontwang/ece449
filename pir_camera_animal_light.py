@@ -47,8 +47,8 @@ MODELS = {
     "world": f"{repo}/yolov8s-worldv2_ncnn_model",      # zero-shot YOLOv8-World, prompts baked in by export.py
 }
 ap = argparse.ArgumentParser(description="PIR-triggered plush detector")
-ap.add_argument("--model", default="yolo26s", metavar="NAME|PATH",
-                help=f"one of {', '.join(MODELS)} or a path to an NCNN model folder / .pt (default: yolo26s)")
+ap.add_argument("--model", default="world", metavar="NAME|PATH",
+                help=f"one of {', '.join(MODELS)} or a path to an NCNN model folder / .pt (default: world)")
 args = ap.parse_args()
 MODEL = MODELS.get(args.model, args.model)
 HUMAN_THRESHOLD = 0.5    # min person-box confidence to count as a human present
