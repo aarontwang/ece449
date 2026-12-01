@@ -39,6 +39,7 @@ sd_dir = "/media/kachow/0403-0201/images"
 pi_save_dir = f"{repo}/images"
 os.makedirs(pi_save_dir, exist_ok=True)
 
+# MODEL = f"{repo}/yolov8s-worldv2_ncnn_model"
 MODEL = f"{repo}/yolo26s_ncnn_model"
 HUMAN_THRESHOLD = 0.5    # min person-box confidence to count as a human present
 MIN_AREA = 0.01          # ignore person boxes under 1% of the frame (far-away pedestrians)
