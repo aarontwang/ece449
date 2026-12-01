@@ -3,6 +3,7 @@
 Copy of pir_camera.py using one NCNN model: the YOLO26s fine-tune on the 2-class dataset
 (yolo26s_ncnn_model/, classes 0 'stuffed animal' / 1 'person', trained by slurm/train_yolo26s.sbatch and
 exported with `python export.py --weights runs/detect/yolo26s_<jobid>/weights/best.pt`).
+Run `python pir_camera_animal_light.py --model world` to use the YOLOv8-World export instead.
   * human:   a person box with confidence >= HUMAN_THRESHOLD covering >= MIN_AREA of the frame
              (same rule as classify.py / configs/classifier_binary.yaml) -> stay silent
   * plush:   otherwise, a stuffed-animal box with confidence >= ANIMAL_THRESHOLD -> play sound
@@ -13,6 +14,7 @@ NCNN export (the earlier YOLOv8-World one in yolov8s-worldv2_ncnn_model/ include
 from gpiozero import Device, MotionSensor, LED, DigitalOutputDevice
 # from gpiozero.pins.lgpio import LGPIOFactory
 from time import sleep
+import argparse
 import os
 import threading
 from datetime import datetime
@@ -39,8 +41,16 @@ sd_dir = "/media/kachow/0403-0201/images"
 pi_save_dir = f"{repo}/images"
 os.makedirs(pi_save_dir, exist_ok=True)
 
-# MODEL = f"{repo}/yolov8s-worldv2_ncnn_model"
-MODEL = f"{repo}/yolo26s_ncnn_model"
+# --model picks the NCNN export. Both have a 'person' class and only plush classes otherwise, so decide() is the same.
+MODELS = {
+    "yolo26s": f"{repo}/yolo26s_ncnn_model",            # YOLO26s fine-tune on data_binary (default)
+    "world": f"{repo}/yolov8s-worldv2_ncnn_model",      # zero-shot YOLOv8-World, prompts baked in by export.py
+}
+ap = argparse.ArgumentParser(description="PIR-triggered plush detector")
+ap.add_argument("--model", default="yolo26s", metavar="NAME|PATH",
+                help=f"one of {', '.join(MODELS)} or a path to an NCNN model folder / .pt (default: yolo26s)")
+args = ap.parse_args()
+MODEL = MODELS.get(args.model, args.model)
 HUMAN_THRESHOLD = 0.5    # min person-box confidence to count as a human present
 MIN_AREA = 0.01          # ignore person boxes under 1% of the frame (far-away pedestrians)
 ANIMAL_THRESHOLD = 0.3   # min stuffed-animal-box confidence for the sound
