@@ -28,8 +28,8 @@ from servo_script import run_servo
 
 # Device.pin_factory = LGPIOFactory()
 pir = MotionSensor(12)
-led = LED(16)
-led.off()
+# led = LED(16)
+# led.off()
 
 home_dir = os.environ['HOME']
 repo = f"{home_dir}/ece449"
@@ -102,7 +102,7 @@ while True:
     pir.wait_for_motion()
 
     print("motion")
-    led.on()
+    # led.on()
 
     # if between 5pm and 7:30am and motion is detected, turn on light before picture
     ny_now = datetime.now(ZoneInfo("America/New_York"))
@@ -129,14 +129,14 @@ while True:
         print("Kachow")
         # servo and sounds at the same time: the servo sweeps back and forth in a background
         # thread until the main thread has finished playing the sounds
-        stop_servo = threading.Event()
-        servo_thread = threading.Thread(target=run_servo, args=(stop_servo,), daemon=True)
-        servo_thread.start()
-        for _ in range(3):
-            play_sound()
-            light_on()
-        stop_servo.set()
-        servo_thread.join()
+        # stop_servo = threading.Event()
+        # servo_thread = threading.Thread(target=run_servo, args=(stop_servo,), daemon=True)
+        # servo_thread.start()
+        # for _ in range(3):
+        #     play_sound()
+        #     light_on()
+        # stop_servo.set()
+        # servo_thread.join()
     else:
         print("staying quiet")
 
@@ -149,5 +149,5 @@ while True:
     sleep(5)
 
     pir.wait_for_no_motion()
-    led.off()
+    # led.off()
     print("motion stopped")
