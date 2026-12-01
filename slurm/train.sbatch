@@ -6,6 +6,7 @@
 #     EPOCHS=150 NAME=v2 BATCH=32 sbatch slurm/train.sbatch
 #     MODEL=runs/detect/v1/weights/best.pt NAME=v2_finetune sbatch slurm/train.sbatch
 #     EXTRA="--opt lr0=0.002 --opt mosaic=0.5" sbatch slurm/train.sbatch
+#     DATA=data_binary/dataset.yaml NAME=binary_v8s sbatch slurm/train.sbatch   # 2-class dataset
 #
 # Watch it:   squeue -u $USER      tail -f slurm/logs/yolov8s-<jobid>.out
 #
@@ -32,6 +33,7 @@ BATCH=${BATCH:-16}
 IMGSZ=${IMGSZ:-640}
 MODEL=${MODEL:-yolov8s.pt}
 NAME=${NAME:-yolov8s_${SLURM_JOB_ID:-local}}
+DATA=${DATA:-data/dataset.yaml}                    # or data_binary/dataset.yaml (2-class stuffed animal / person)
 EXTRA=${EXTRA:-}                                   # extra train.py arguments
 MODULES=${MODULES:-}                               # CHANGE ME if needed, e.g. "Python/3.11 CUDA/12.4"
 TORCH_INDEX=${TORCH_INDEX:-https://download.pytorch.org/whl/cu124}   # match the cluster's CUDA driver
@@ -73,10 +75,15 @@ nvidia-smi || echo "warning: nvidia-smi not found; train.py will fall back to CP
 "$PY" -c "import torch, ultralytics; print('torch', torch.__version__, 'cuda', torch.cuda.is_available(), 'ultralytics', ultralytics.__version__)"
 
 # ------------------------------------------------------------------ data + train
-"$PY" scripts/build_dataset.py                     # rewrites dataset.yaml with this machine's path
+# rebuild the split for the chosen dataset (also rewrites its dataset.yaml with this machine's path)
+case "$DATA" in
+    data_binary/*) "$PY" scripts/build_binary_dataset.py --clean ;;
+    *)             "$PY" scripts/build_dataset.py ;;
+esac
 
 "$PY" train.py \
     --model "$MODEL" \
+    --data "$DATA" \
     --epochs "$EPOCHS" \
     --batch "$BATCH" \
     --imgsz "$IMGSZ" \
