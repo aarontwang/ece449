@@ -13,7 +13,7 @@ NCNN export (the earlier YOLOv8-World one in yolov8s-worldv2_ncnn_model/ include
 """
 from gpiozero import Device, MotionSensor, LED, DigitalOutputDevice
 # from gpiozero.pins.lgpio import LGPIOFactory
-from time import sleep
+from time import perf_counter, sleep
 import argparse
 import os
 import threading
@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 from picamera2 import Picamera2
 from ultralytics import YOLO
 
+from monitor import Monitor
 from sound import play_sound
 from servo_script import run_servo
 
@@ -40,6 +41,7 @@ sd_dir = "/media/kachow/0403-0201/images"
 
 pi_save_dir = f"{repo}/images"
 os.makedirs(pi_save_dir, exist_ok=True)
+mon = Monitor(f"{repo}/state")   # status.json + events.jsonl for dashboard/server.py
 
 # --model picks the NCNN export. Both have a 'person' class and only plush classes otherwise, so decide() is the same.
 MODELS = {
@@ -77,6 +79,8 @@ picam2.start()
 model = YOLO(MODEL)
 PERSON = [i for i, n in model.names.items() if n == "person"][0]
 print(f"classes: {model.names}  human>={HUMAN_THRESHOLD} (area>={MIN_AREA})  animal>={ANIMAL_THRESHOLD}")
+mon.set(state="starting", model=os.path.basename(MODEL), classes=list(model.names.values()),
+        human_threshold=HUMAN_THRESHOLD, animal_threshold=ANIMAL_THRESHOLD, min_area=MIN_AREA, imgsz=IMGSZ)
 
 # init model
 frame = picam2.capture_array()
@@ -92,10 +96,10 @@ def decide(result) -> tuple[str, float, float]:
                 person = max(person, p)
         else:
             plush = max(plush, p)
-    if person >= HUMAN_THRESHOLD:
-        return "human", person, plush
     if plush >= ANIMAL_THRESHOLD:
         return "stuffed_animal", person, plush
+    if person >= HUMAN_THRESHOLD:
+        return "human", person, plush
     return "nothing", person, plush
 
 # light controlling function
@@ -107,11 +111,13 @@ def light_on():
 print("wait 5s")
 sleep(5)
 print("ready")
+mon.set(state="waiting")
 
 while True:
     pir.wait_for_motion()
 
     print("motion")
+    mon.set(state="motion", last_motion=datetime.now().timestamp())
     # led.on()
 
     # if between 5pm and 7:30am and motion is detected, turn on light before picture
@@ -120,7 +126,8 @@ while True:
 
     sunset = time(17, 0, 0)
     sunrise = time(7, 30, 0)
-    if ny_now.time() >= sunset or ny_now.time() <= sunrise:
+    light = ny_now.time() >= sunset or ny_now.time() <= sunrise
+    if light:
         outputlight.on()
         sleep(0.5)
 
@@ -131,7 +138,9 @@ while True:
     sleep(0.5)
     outputlight.off()
 
+    t0 = perf_counter()
     result = model(frame, imgsz=IMGSZ, conf=CONF_FLOOR, max_det=MAX_DET, verbose=False)[0]
+    inference_ms = (perf_counter() - t0) * 1000
     label, person, plush = decide(result)
     print(f"{label}  (person {person:.2f}, plush {plush:.2f})")
 
@@ -139,21 +148,26 @@ while True:
         print("Kachow")
         # servo and sounds at the same time: the servo sweeps back and forth in a background
         # thread until the main thread has finished playing the sounds
-        # stop_servo = threading.Event()
-        # servo_thread = threading.Thread(target=run_servo, args=(stop_servo,), daemon=True)
-        # servo_thread.start()
-        # for _ in range(3):
-        #     play_sound()
-        #     light_on()
-        # stop_servo.set()
-        # servo_thread.join()
+        stop_servo = threading.Event()
+        servo_thread = threading.Thread(target=run_servo, args=(stop_servo,), daemon=True)
+        servo_thread.start()
+        for _ in range(3):
+            play_sound()
+            light_on()
+        stop_servo.set()
+        servo_thread.join()
     else:
         print("staying quiet")
 
     # save annotated image, verdict in the filename
     dt = datetime.now()
-    # result.save(filename=f"{sd_dir}/result_{dt:%Y%m%d_%H%M%S}_{label}_p{person:.2f}_a{plush:.2f}.jpg")
-    result.save(filename=f"{pi_save_dir}/result_{dt:%Y%m%d_%H%M%S}_{label}_p{person:.2f}_a{plush:.2f}.jpg")
+    image_name = f"result_{dt:%Y%m%d_%H%M%S}_{label}_p{person:.2f}_a{plush:.2f}.jpg"
+    # result.save(filename=f"{sd_dir}/{image_name}")
+    result.save(filename=f"{pi_save_dir}/{image_name}")
+    mon.event(time=dt.timestamp(), label=label, person=round(person, 3), plush=round(plush, 3), image=image_name,
+              inference_ms=round(inference_ms), light=light, model=os.path.basename(MODEL))
+    mon.set(state="cooldown", last_verdict=label, last_event=dt.timestamp(), last_image=image_name,
+            events=mon.status.get("events", 0) + 1)
 
     # after motion sensed, stop PIR sensing for a period of time
     sleep(5)
@@ -161,3 +175,4 @@ while True:
     pir.wait_for_no_motion()
     # led.off()
     print("motion stopped")
+    mon.set(state="waiting")

@@ -39,3 +39,7 @@ esp32p4/espdl_app/dependencies.lock
 # ultralytics settings/font cache dropped in the repo root by some versions
 Ultralytics/
 .vscode/
+
+# written by pir_camera_animal_light.py (monitor.py), read by dashboard/server.py
+state/
+images/
