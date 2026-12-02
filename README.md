@@ -231,6 +231,30 @@ Copy-Item runs/detect/yolo26s_<jobid>/weights/best_ncnn_model/{metadata.yaml,mod
 
 then commit and `git pull` on the Pi.
 
+### Remote monitoring (`dashboard/`)
+
+`dashboard/server.py` is a read-only web page served by the Pi itself (standard library only, nothing to
+install): detector state and model, today's verdict counts, Pi health (under-voltage flags from
+`vcgencmd get_throttled`, temperature, clock, load, memory, SD space), the latest annotated capture, a table
+of recent triggers with thumbnails and inference time, and the detector's journal. The detector writes the
+state it shows through `monitor.py` (`state/status.json`, `state/events.jsonl`, both gitignored).
+
+```bash
+python3 dashboard/server.py                      # http://<pi-ip>:8080  (prints the URL)
+# run both at boot (edit User= and the paths in the unit files if the user is not 'kachow'):
+sudo cp dashboard/systemd/*.service /etc/systemd/system/
+sudo usermod -aG systemd-journal kachow          # lets the dashboard read the detector's log
+sudo systemctl daemon-reload
+sudo systemctl enable --now animal-scarer dashboard
+journalctl -u animal-scarer -f                   # live detector output
+sudo systemctl stop animal-scarer                # before running pir_camera_animal_light.py by hand
+```
+
+Away from home, reach it over [Tailscale](https://tailscale.com/download) rather than a port forward: install it
+on the Pi (`curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up`) and on your phone or
+laptop, then open `http://<tailscale-ip>:8080`. The dashboard shows the Tailscale IP on the Pi card. It has
+no login, so never expose port 8080 to the internet.
+
 ### Deploying on the ESP32-P4 (fine-tuned YOLOv8n, ESP-DL)
 
 The ESP32-P4 kit cannot run the YOLOv8s models (too big for int8 inference on the chip) and DFRobot's

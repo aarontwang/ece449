@@ -1,0 +1,23 @@
+# Web dashboard (dashboard/server.py) on port 8080. Install:
+#   sudo cp dashboard/systemd/dashboard.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now dashboard
+# Reading the detector's journal needs the user in the systemd-journal group:
+#   sudo usermod -aG systemd-journal kachow     (then reboot or re-login)
+[Unit]
+Description=Animal scarer web dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kachow
+Group=kachow
+SupplementaryGroups=systemd-journal video
+WorkingDirectory=/home/kachow/ece449
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 dashboard/server.py --port 8080 --unit animal-scarer
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

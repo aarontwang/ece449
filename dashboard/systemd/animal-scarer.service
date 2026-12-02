@@ -1,0 +1,26 @@
+# PIR plush detector, started at boot. Install (once, on the Pi; edit User/paths if the user is not 'kachow'):
+#   sudo cp dashboard/systemd/animal-scarer.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now animal-scarer
+# Logs: journalctl -u animal-scarer -f      Stop for manual runs: sudo systemctl stop animal-scarer
+[Unit]
+Description=PIR-triggered plush detector (pir_camera_animal_light.py)
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kachow
+Group=kachow
+SupplementaryGroups=video gpio audio
+WorkingDirectory=/home/kachow/ece449
+Environment=HOME=/home/kachow
+Environment=PYTHONUNBUFFERED=1
+# add e.g. --model world to switch the NCNN export
+ExecStart=/home/kachow/ece449/.venv/bin/python -u pir_camera_animal_light.py
+Restart=on-failure
+RestartSec=10
+# the camera and model take a few seconds to come up; do not treat a slow start as a failure
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

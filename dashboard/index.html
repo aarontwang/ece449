@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animal Scarer</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1b1f24; --muted: #5b6470; --line: #e1e4e8;
+    --ok: #1a7f37; --warn: #9a6700; --bad: #c62828; --accent: #2457c5;
+    --plush: #c05621; --human: #2457c5; --nothing: #6b7280;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1216; --card: #171b21; --text: #e6e8eb; --muted: #9aa3ad; --line: #2a3038;
+      --ok: #3fb950; --warn: #d4a72c; --bad: #ff6b6b; --accent: #6ea8fe;
+      --plush: #f0883e; --human: #6ea8fe; --nothing: #8b949e;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { max-width: 100%; overflow-x: hidden; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 14px 16px; }
+  header h1 { font-size: 20px; margin: 0; font-weight: 650; }
+  header .right { margin-left: auto; color: var(--muted); font-size: 13px; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600;
+           border: 1px solid var(--line); }
+  .badge.ok { color: var(--ok); border-color: var(--ok); }
+  .badge.warn { color: var(--warn); border-color: var(--warn); }
+  .badge.bad { color: var(--bad); border-color: var(--bad); }
+  .badge.dot::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+                       background: currentColor; margin-right: 7px; vertical-align: 1px; }
+  main { padding: 0 16px 24px; display: grid; gap: 14px;
+         grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); max-width: 1500px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+             margin: 0 0 10px; font-weight: 600; }
+  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; margin: 0; }
+  dt { color: var(--muted); }  dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .counts { display: flex; gap: 10px; flex-wrap: wrap; }
+  .count { flex: 1 1 80px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .count b { display: block; font-size: 26px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .count span { color: var(--muted); font-size: 12px; }
+  .count.plush b { color: var(--plush); } .count.human b { color: var(--human); } .count.nothing b { color: var(--nothing); }
+  .wide { grid-column: 1 / -1; }
+  .latest img { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 8px; background: #000; display: block; }
+  .latest .cap { margin-top: 8px; color: var(--muted); font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-top: 1px solid var(--line); vertical-align: middle; }
+  th { border-top: 0; color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  td.num { font-variant-numeric: tabular-nums; text-align: right; }  th.num { text-align: right; }
+  td img { height: 48px; width: 86px; object-fit: cover; border-radius: 4px; background: #000; display: block; cursor: zoom-in; }
+  .lbl { font-weight: 600; }
+  .lbl.stuffed_animal { color: var(--plush); } .lbl.human { color: var(--human); } .lbl.nothing { color: var(--nothing); }
+  pre { margin: 0; padding: 10px 12px; background: var(--bg); border-radius: 8px; border: 1px solid var(--line);
+        font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; max-height: 360px; overflow: auto;
+        white-space: pre-wrap; overflow-wrap: anywhere; }
+  .flags { margin: 8px 0 0; padding: 0; list-style: none; color: var(--warn); font-size: 13px; }
+  .muted { color: var(--muted); }
+  .hidden { display: none; }
+  #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.88); display: flex; align-items: center; justify-content: center;
+              cursor: zoom-out; z-index: 10; padding: 16px; }
+  #lightbox img { max-width: 100%; max-height: 100%; }
+  #lightbox.hidden { display: none; }
+  @media (max-width: 640px) { th:nth-child(5), td:nth-child(5), th:nth-child(6), td:nth-child(6) { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Animal Scarer</h1>
+  <span id="online" class="badge dot">connecting</span>
+  <span id="state" class="badge">…</span>
+  <span class="right" id="updated"></span>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Detector</h2>
+    <dl>
+      <dt>Model</dt><dd id="d-model">–</dd>
+      <dt>Rule</dt><dd id="d-rule">–</dd>
+      <dt>Running since</dt><dd id="d-started">–</dd>
+      <dt>Last motion</dt><dd id="d-motion">–</dd>
+      <dt>Last verdict</dt><dd id="d-verdict">–</dd>
+      <dt>Triggers this run</dt><dd id="d-events">–</dd>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h2>Today</h2>
+    <div class="counts">
+      <div class="count plush"><b id="c-plush">0</b><span>plush → scared</span></div>
+      <div class="count human"><b id="c-human">0</b><span>human → quiet</span></div>
+      <div class="count nothing"><b id="c-nothing">0</b><span>nothing</span></div>
+    </div>
+    <p class="muted" style="margin:10px 0 0; font-size:13px"><span id="c-total">0</span> captures on disk in total</p>
+  </section>
+
+  <section class="card">
+    <h2>Pi</h2>
+    <dl>
+      <dt>Host</dt><dd id="s-host">–</dd>
+      <dt>Power</dt><dd id="s-power">–</dd>
+      <dt>CPU temp</dt><dd id="s-temp">–</dd>
+      <dt>CPU clock</dt><dd id="s-clock">–</dd>
+      <dt>Load</dt><dd id="s-load">–</dd>
+      <dt>Memory</dt><dd id="s-mem">–</dd>
+      <dt>SD card</dt><dd id="s-disk">–</dd>
+      <dt>Up</dt><dd id="s-up">–</dd>
+    </dl>
+    <ul class="flags" id="s-flags"></ul>
+  </section>
+
+  <section class="card latest wide" id="latest-card">
+    <h2>Latest capture</h2>
+    <img id="latest" alt="latest capture" class="hidden">
+    <div class="cap" id="latest-cap">No captures yet.</div>
+  </section>
+
+  <section class="card wide">
+    <h2>Recent triggers</h2>
+    <div style="overflow-x:auto">
+    <table>
+      <thead><tr><th></th><th>Time</th><th>Verdict</th><th class="num">Person</th><th class="num">Plush</th><th class="num">Inference</th><th>Light</th></tr></thead>
+      <tbody id="events"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="card wide">
+    <h2>Service log <span class="muted" id="log-src" style="text-transform:none; letter-spacing:0; font-weight:400"></span></h2>
+    <pre id="log">…</pre>
+  </section>
+</main>
+
+<div id="lightbox" class="hidden" onclick="this.classList.add('hidden')"><img id="lightbox-img" alt=""></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const LABEL = { stuffed_animal: "plush → scared", human: "human → quiet", nothing: "nothing" };
+
+function fmtTime(ts) {
+  if (!ts) return "–";
+  const d = new Date(ts * 1000), now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  return (sameDay ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " ") +
+         d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+function ago(ts) {
+  if (!ts) return "";
+  let s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m ago`;
+  return `${Math.floor(s / 86400)}d ${Math.floor(s % 86400 / 3600)}h ago`;
+}
+function dur(s) {
+  if (s == null) return "–";
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+}
+const gb = b => b == null ? "–" : (b / 1e9).toFixed(1) + " GB";
+function setBadge(el, text, cls) { el.textContent = text; el.className = "badge dot " + cls; }
+
+async function getJSON(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+function renderStatus(s) {
+  const d = s.detector || {}, sys = s.system || {}, c = s.counts || {};
+  if (!d.pid) setBadge($("online"), "detector not started", "bad");
+  else if (!d.alive) setBadge($("online"), "detector offline", "bad");
+  else setBadge($("online"), "online", "ok");
+  $("state").textContent = d.alive ? (d.state || "–") : (d.pid ? "last state: " + (d.state || "–") : "no status file");
+  $("state").className = "badge";
+
+  $("d-model").textContent = d.model ? `${d.model}  (${(d.classes || []).join(", ")})` : "–";
+  $("d-rule").textContent = d.human_threshold != null
+    ? `human ≥ ${d.human_threshold} (area ≥ ${d.min_area}) · plush ≥ ${d.animal_threshold} · ${d.imgsz}px` : "–";
+  $("d-started").textContent = d.started ? `${fmtTime(d.started)}  (${dur(Date.now() / 1000 - d.started)})` : "–";
+  $("d-motion").textContent = d.last_motion ? `${fmtTime(d.last_motion)}  (${ago(d.last_motion)})` : "none yet";
+  $("d-verdict").textContent = d.last_verdict ? `${LABEL[d.last_verdict] || d.last_verdict}  ${ago(d.last_event)}` : "none yet";
+  $("d-events").textContent = d.events ?? 0;
+
+  const t = c.today || {};
+  $("c-plush").textContent = t.stuffed_animal ?? 0;
+  $("c-human").textContent = t.human ?? 0;
+  $("c-nothing").textContent = t.nothing ?? 0;
+  $("c-total").textContent = c.total ?? 0;
+
+  $("s-host").textContent = [sys.host, sys.ip, sys.tailscale_ip ? `ts ${sys.tailscale_ip}` : null].filter(Boolean).join(" · ") || "–";
+  const th = sys.throttled || {};
+  const power = $("s-power");
+  if (th.ok === null || th.ok === undefined) { power.textContent = "unknown (no vcgencmd)"; power.style.color = ""; }
+  else if (th.ok) { power.textContent = "OK  (0x0)"; power.style.color = "var(--ok)"; }
+  else { power.textContent = (th.now ? "PROBLEM NOW  " : "issues since boot  ") + th.raw; power.style.color = th.now ? "var(--bad)" : "var(--warn)"; }
+  $("s-flags").innerHTML = (th.flags || []).map(f => `<li>⚠ ${f}</li>`).join("");
+
+  const temp = $("s-temp");
+  temp.textContent = sys.temp_c != null ? `${sys.temp_c} °C` : "–";
+  temp.style.color = sys.temp_c >= 80 ? "var(--bad)" : sys.temp_c >= 70 ? "var(--warn)" : "";
+  $("s-clock").textContent = sys.cpu_mhz ? `${sys.cpu_mhz} MHz` : "–";
+  $("s-load").textContent = sys.load ? sys.load.join("  ") : "–";
+  $("s-mem").textContent = sys.mem_total ? `${gb(sys.mem_used)} of ${gb(sys.mem_total)}` : "–";
+  const disk = $("s-disk");
+  disk.textContent = sys.disk_total ? `${gb(sys.disk_free)} free of ${gb(sys.disk_total)}` : "–";
+  disk.style.color = sys.disk_free != null && sys.disk_free < 1e9 ? "var(--bad)" : "";
+  $("s-up").textContent = dur(sys.uptime_s);
+  $("updated").textContent = "updated " + new Date().toLocaleTimeString();
+}
+
+let latestShown = null;
+function renderEvents(evs) {
+  const tb = $("events");
+  if (!evs.length) { tb.innerHTML = '<tr><td colspan="7" class="muted">No triggers recorded yet.</td></tr>'; return; }
+  tb.innerHTML = evs.map(e => `
+    <tr>
+      <td>${e.has_image ? `<img loading="lazy" src="/images/${encodeURIComponent(e.image)}" alt="" onclick="zoom('${encodeURIComponent(e.image)}')">` : ""}</td>
+      <td title="${new Date(e.time * 1000).toLocaleString()}">${fmtTime(e.time)}<br><span class="muted" style="font-size:12px">${ago(e.time)}</span></td>
+      <td class="lbl ${e.label}">${LABEL[e.label] || e.label}</td>
+      <td class="num">${e.person != null ? e.person.toFixed(2) : "–"}</td>
+      <td class="num">${e.plush != null ? e.plush.toFixed(2) : "–"}</td>
+      <td class="num">${e.inference_ms != null ? e.inference_ms + " ms" : "–"}</td>
+      <td>${e.light == null ? "–" : e.light ? "on" : "off"}</td>
+    </tr>`).join("");
+  const first = evs.find(e => e.has_image);
+  if (first && first.image !== latestShown) {
+    latestShown = first.image;
+    const img = $("latest");
+    img.src = "/images/" + encodeURIComponent(first.image);
+    img.classList.remove("hidden");
+    img.onclick = () => zoom(encodeURIComponent(first.image));
+    img.style.cursor = "zoom-in";
+  }
+  if (first) $("latest-cap").textContent =
+    `${fmtTime(first.time)} · ${LABEL[first.label] || first.label} · person ${first.person?.toFixed(2)} · plush ${first.plush?.toFixed(2)}` +
+    (first.model ? ` · ${first.model}` : "");
+}
+function zoom(name) { $("lightbox-img").src = "/images/" + name; $("lightbox").classList.remove("hidden"); }
+
+async function tick() {
+  try {
+    const [s, evs] = await Promise.all([getJSON("/api/status"), getJSON("/api/events?limit=40")]);
+    renderStatus(s); renderEvents(evs);
+  } catch (e) {
+    setBadge($("online"), "dashboard unreachable", "bad");
+    $("updated").textContent = "last attempt " + new Date().toLocaleTimeString();
+  }
+}
+async function tickLog() {
+  try {
+    const l = await getJSON("/api/log?lines=80");
+    $("log").textContent = l.text || "";
+    $("log-src").textContent = l.source ? " · " + l.source : "";
+  } catch (e) { /* keep the previous log */ }
+}
+tick(); tickLog();
+setInterval(tick, 5000);
+setInterval(tickLog, 15000);
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("lightbox").classList.add("hidden"); });
+</script>
+</body>
+</html>
