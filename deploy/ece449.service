@@ -1,0 +1,18 @@
+[Unit]
+Description=ECE449 PIR camera plush deterrent (headless)
+After=multi-user.target sound.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=kachow
+WorkingDirectory=/home/kachow/ece449
+Environment="VIRTUAL_ENV=/home/kachow/ece449/.venv"
+Environment="PATH=/home/kachow/ece449/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+# --no-gui: no monitor at boot, so the Tk dashboard can't open (it crashed with "no $DISPLAY")
+ExecStart=/home/kachow/ece449/.venv/bin/python -u /home/kachow/ece449/pir_camera_animal_light.py --no-gui
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -549,7 +549,17 @@ def run_gui():
 
 
 threading.Thread(target=camera_loop, daemon=True).start()
+# No monitor / desktop session (e.g. started at boot by ece449.service): Tk can't open a window, so run
+# headless instead of crashing on tk.Tk().
+if not args.no_gui and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+    log("no display found, running headless (--no-gui)")
+    args.no_gui = True
 if args.no_gui:
+    def stop(*_):
+        outputlight.off()                        # don't leave the relay/light on when systemd stops us
+        os._exit(0)
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
     detection_loop()
 else:
     threading.Thread(target=detection_loop, daemon=True).start()
